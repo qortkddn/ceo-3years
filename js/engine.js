@@ -2,9 +2,9 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-} from '../data/market.js?v=20261220f';
-import { EVENTS, SHOCKS } from '../data/events.js?v=20261220f';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261220f';
+} from '../data/market.js?v=20261220g';
+import { EVENTS, SHOCKS } from '../data/events.js?v=20261220g';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261220g';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -123,6 +123,8 @@ function addLog(s, text, notable = false) {
 export function stepMonth(s) {
   if (s.ended) return;
   s.month++; s.termMonth++;
+  s.slots = SLOTS; // 대표이사 일정: 매달 2칸
+  s.invite = s.g && s.g.reputation >= 45 && rand(s) < 0.07; // 대통령 순방 동행 초청 (TEMP)
   s.mon++; if (s.mon > 12) { s.mon = 1; s.year++; }
   if (s.month % 12 === 0) s.age++;
 
@@ -233,6 +235,7 @@ function ratingReview(s) {
   if (coverage < 1) score -= 2; else if (coverage < 3) score--; else if (coverage > 8) score++;
   if (s.fin.cash < 0) score--;
   const before = s.rating;
+  if (s.ratingBonus) { score += 1; s.ratingBonus = 0; } // 신용평가사 미팅 효과 (한 번)
   if (score <= -2) s.rating = Math.min(RATINGS.length - 1, s.rating + 1);
   else if (score >= 2) s.rating = Math.max(0, s.rating - 1);
   if (s.rating !== before) {
@@ -320,7 +323,13 @@ export function drawEvent(s) {
     const pool = SHOCKS.filter((x) => !x.industries || x.industries.includes(s.industry));
     const sh = pick(s, pool);
     const b = snap(s);
-    applyEffects(s, sh.effects);
+    let fx = sh.effects;
+    if (s.govShield && (fx.sentiment < 0 || fx.reputation < 0 || fx.share < 0 || fx.cash < 0)) {
+      fx = Object.fromEntries(Object.entries(fx).map(([k, v]) => [k, typeof v === 'number' && v < 0 && k !== 'baseRate' ? v / 2 : v]));
+      s.govShield = 0;
+      addLog(s, '정부와 미리 소통해 둔 덕에 충격이 줄었다.');
+    }
+    applyEffects(s, fx);
     addLog(s, sh.text);
     return { shock: true, ...sh, deltas: diff(b, snap(s)) };
   }
@@ -697,4 +706,89 @@ export function replaceAdvisor(s, cand, mode) {
   s.advisorSince = s.month;
   addLog(s, `비서실장을 ${old ? old.name + '에서 ' : ''}${cand.name}(으)로 ${mode === 'honor' ? '교체했다' : '전격 경질하고 교체했다'}.`, true);
   return diff(b, snap(s));
+}
+
+// ---------- 대표이사 일정 (TEMP: 효과 크기·확률은 게임 설정값) ----------
+export const SLOTS = 2;
+export const SCHEDULE = [
+  { key: 'field', icon: '🏭', title: '현장 방문', cost: 1, desc: '공장·매장을 돌며 직원들을 만납니다.' },
+  { key: 'analyst', icon: '📊', title: '애널리스트 간담회', cost: 1, desc: '증권사 애널리스트들에게 회사 전망을 설명합니다.',
+    ask: [{ k: 'low', label: '보수적으로 말한다', hint: '기대치를 낮춰 둡니다. 어닝 서프라이즈가 나기 쉬워집니다.' },
+          { k: 'high', label: '자신 있게 말한다', hint: '주가는 바로 오르지만 기대치도 올라갑니다.' }] },
+  { key: 'director', icon: '🤝', title: '이사 개별 면담', cost: 1, desc: '중립 성향 이사를 따로 만나 경영 방향을 설명합니다.' },
+  { key: 'press', icon: '🎤', title: '언론 인터뷰', cost: 1, desc: '경제지 인터뷰로 회사를 알립니다. 말실수는 조심해야 합니다.' },
+  { key: 'client', icon: '💼', title: '주요 고객사 미팅', cost: 1, desc: '큰 고객사 경영진을 만나 거래를 다집니다.' },
+  { key: 'rating', icon: '🏦', title: '신용평가사 미팅', cost: 1, desc: '재무 계획을 설명해 다음 등급 심사에 대비합니다.' },
+  { key: 'gov', icon: '🏛️', title: '정부부처 미팅', cost: 1, desc: '주무 부처와 정책 방향을 미리 맞춰 둡니다.' },
+  { key: 'overseas', icon: '✈️', title: '해외 출장', cost: 2, desc: '해외 법인과 현지 거래처를 돌며 수주를 노립니다.' },
+  { key: 'president', icon: '🇰🇷', title: '대통령 순방 경제사절단', cost: 2, desc: '대통령 해외 순방에 경제사절단으로 동행합니다.', invite: true },
+];
+const recentUses = (s, key) => (s.schedLog || []).filter((x) => x.k === key && s.month - x.m < 6).length;
+export function scheduleOptions(s) {
+  const left = s.slots ?? SLOTS;
+  return SCHEDULE.filter((x) => !x.invite || s.invite).map((x) => {
+    let off = null;
+    if (x.cost > left) off = left ? '일정 2칸 필요' : '이번 달 일정 끝';
+    else if (x.key === 'director' && !(s.board || []).some((d) => d.stance === 'N')) off = '중립 이사 없음';
+    else if (x.key === 'rating' && s.ratingBonus) off = '이미 준비함';
+    else if (x.key === 'gov' && s.govShield) off = '이미 소통함';
+    return { ...x, off, tired: recentUses(s, x.key) >= 2 };
+  });
+}
+export function doSchedule(s, key, choice) {
+  const x = SCHEDULE.find((y) => y.key === key);
+  if (!x || (s.slots ?? SLOTS) < x.cost) return null;
+  const n = recentUses(s, key), k = 1 / (1 + 0.6 * n); // 자주 하면 효과가 줄어든다
+  s.slots = (s.slots ?? SLOTS) - x.cost;
+  (s.schedLog = s.schedLog || []).push({ k: key, m: s.month });
+  s.schedLog = s.schedLog.filter((y) => s.month - y.m < 12);
+  const b = snap(s), r = () => rand(s);
+  let text, extra = [];
+  switch (key) {
+    case 'field':
+      applyEffects(s, { morale: 5 * k });
+      if (r() < 0.25 * k) { applyEffects(s, { margin: { pp: 0.15, months: 6 } }); text = '현장 직원이 낸 공정 개선 아이디어를 바로 채택했다. 원가가 조금 줄어든다.'; extra.push({ label: '영업이익률', up: true, v: '+0.15%p', note: '6개월간' }); }
+      else text = '직원들과 점심을 함께하며 현장 이야기를 들었다.';
+      break;
+    case 'analyst':
+      if (choice === 'low') { s.q.exp = (s.q.exp || 0) * 0.96; applyEffects(s, { shareholder: 1.5 * k }); text = '"올해는 쉽지 않습니다." 시장 기대치가 낮아졌다.'; extra.push({ label: '분기 기대치', up: false, v: '하향', note: '서프라이즈 확률 ↑' }); }
+      else { s.q.exp = (s.q.exp || 0) * 1.04; applyEffects(s, { shareholder: 3 * k, sentiment: 1.5 * k }); text = '"실적은 계속 좋아질 겁니다." 목표주가 상향 리포트가 나왔다.'; extra.push({ label: '분기 기대치', up: true, v: '상향', note: '못 맞추면 쇼크' }); }
+      break;
+    case 'director': {
+      const ns = s.board.map((d, i) => [d, i]).filter(([d]) => d.stance === 'N');
+      const [d] = ns[Math.floor(r() * ns.length)];
+      if (r() < (0.3 + s.g.board / 250) * k) { d.stance = 'F'; text = `${d.kind === 'indep' ? '독립' : '사내'}이사 한 명이 "대표님 방향에 공감합니다"라며 우호적으로 돌아섰다.`; extra.push({ label: '이사회', up: true, v: '중립 → 우호 1석' }); }
+      else { applyEffects(s, { board: 2 * k }); text = '이사는 끝까지 신중했다. 그래도 분위기는 조금 나아졌다.'; }
+      break; }
+    case 'press':
+      if (r() < 0.14) { applyEffects(s, { reputation: -6, sentiment: -2 }); text = '인터뷰 중 한 발언이 논란이 됐다. "대표 실언"이 검색어에 올랐다.'; }
+      else { applyEffects(s, { reputation: 5 * k, shareholder: 1 * k }); text = '인터뷰 기사가 경제면 머리기사로 실렸다.'; }
+      break;
+    case 'client':
+      if (r() < 0.35 * k) { applyEffects(s, { share: 0.4 }); text = '고객사가 내년 물량을 늘리기로 했다.'; }
+      else { applyEffects(s, { reputation: 1 }); text = '관계를 다졌다. 당장 계약은 없지만 분위기는 좋았다.'; }
+      break;
+    case 'rating':
+      s.ratingBonus = 1; text = '재무 개선 계획을 설명했다. 다음 신용등급 심사에서 한 단계만큼 유리하게 반영된다.'; extra.push({ label: '다음 등급 심사', up: true, v: '가산점' });
+      break;
+    case 'gov':
+      s.govShield = 1; applyEffects(s, { reputation: 2 * k }); text = '주무 부처와 업계 현안을 미리 조율했다. 다음 정책·외부 악재의 충격이 절반으로 줄어든다.'; extra.push({ label: '다음 악재 충격', up: true, v: '절반으로' });
+      break;
+    case 'overseas': {
+      applyEffects(s, { cash: -0.01 });
+      const q = r();
+      if (q < 0.4 * k) { applyEffects(s, { share: 0.7, sentiment: 1.5 }); text = '현지 대형 수주에 성공했다. 공시 직후 주가가 올랐다.'; }
+      else if (q < 0.8) { applyEffects(s, { share: 0.2 }); text = '현지 거래처 몇 곳과 공급 계약을 맺었다.'; }
+      else text = '빡빡한 일정이었지만 눈에 띄는 성과는 없었다.';
+      break; }
+    case 'president':
+      s.invite = false;
+      applyEffects(s, { share: 0.8, sentiment: 3, reputation: 4 });
+      text = '순방 기간에 현지 정부와 대형 MOU를 맺었다.';
+      if (r() < 0.2) { applyEffects(s, { shareholder: -4 }); text += ' 다만 "정권 줄서기"라는 비판 기사도 나왔다.'; }
+      break;
+  }
+  if (n >= 2) text += ' (최근 자주 해서 효과가 줄었다)';
+  addLog(s, `[일정] ${x.title}: ${text}`);
+  return { title: x.title, icon: x.icon, text, deltas: [...extra, ...diff(b, snap(s))] };
 }

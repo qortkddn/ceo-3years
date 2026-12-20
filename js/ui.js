@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261220f';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220f';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220f';
+import * as E from './engine.js?v=20261220g';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220g';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220g';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -185,9 +185,34 @@ function dashHTML() {
     <div class="stat"><div class="label">시장점유율</div><div class="v">${pct(S.share)}</div><div class="muted ${shareChg > 0 ? 'up' : shareChg < 0 ? 'down' : ''}">${shareChg ? (shareChg > 0 ? '▲ ' : '▼ ') + Math.abs(shareChg).toFixed(1) + '%p 분기 대비' : '변동 없음'}</div></div>
   </div>
   <div class="card mind">${mind.map(([k, key], i) => { const [t, c] = level(S.g[key]); return `<div class="g${i}"><div class="label between"><span>${k === '이사회' ? '이사회 분위기' : k}</span><span class="lv ${c}">${t}</span></div>${gauge(S.g[key])}</div>`; }).join('')}
-    <div class="boardrow"><div class="label">이사회 9석 <span class="muted">우호 ${E.boardCount(S).F} · 중립 ${E.boardCount(S).N} · 비우호 ${E.boardCount(S).H}</span></div>${seatsHTML(S.board)}</div></div>`;
+    <div class="boardrow"><div class="label">이사회 9석 <span class="muted">우호 ${E.boardCount(S).F} · 중립 ${E.boardCount(S).N} · 비우호 ${E.boardCount(S).H}</span></div>${seatsHTML(S.board)}</div></div>${schedHTML()}`;
+}
+function schedHTML() {
+  const left = S.slots ?? E.SLOTS;
+  return `<div class="card sched"><div class="between"><span class="label">이번 달 일정</span><span class="slots">${'<i class="on"></i>'.repeat(left)}${'<i></i>'.repeat(Math.max(0, E.SLOTS - left))}</span></div>
+    <div class="schedgrid">${E.scheduleOptions(S).map((o) => `<button class="sch${o.invite ? ' inv' : ''}" data-sch="${o.key}" ${o.off ? 'disabled' : ''}>
+      <span class="ic">${o.icon}</span><b>${o.title}</b><span class="muted">${o.off || (o.cost > 1 ? '2칸' : o.tired ? '효과 줄어듦' : o.invite ? '초청 도착!' : '1칸')}</span></button>`).join('')}</div></div>`;
+}
+function showSchedule(key, choice) {
+  pause();
+  const o = E.SCHEDULE.find((x) => x.key === key);
+  if (o.ask && !choice) {
+    stage(`<div class="card agenda fade"><div class="head"><div class="no">대표이사 일정</div><h2>${o.icon} ${o.title}</h2></div><p style="margin:0">${o.desc}</p>
+      <div class="opts">${o.ask.map((a) => `<button class="opt" data-a="${a.k}"><b>${a.label}</b><span class="muted">${a.hint}</span></button>`).join('')}</div>
+      <button class="btn ghost" id="back" style="margin-top:10px">취소</button></div>`);
+    document.querySelectorAll('#stage [data-a]').forEach((b) => b.onclick = () => showSchedule(key, b.dataset.a));
+    document.getElementById('back').onclick = resume;
+    return;
+  }
+  const r = E.doSchedule(S, key, choice);
+  refreshDash(); save();
+  feed(`${r.icon} ${r.title}`);
+  stage(`<div class="card agenda fade"><div class="head"><div class="no">일정 결과</div><h2>${r.icon} ${r.title}</h2></div>
+    <p style="margin:0">${esc(r.text)}</p><div class="result">${deltasHTML(r.deltas)}</div>${cont('계속 ▶')}</div>`);
+  document.getElementById('cont').onclick = resume;
 }
 function bindDash() {
+  document.querySelectorAll('[data-sch]').forEach((b) => b.onclick = () => showSchedule(b.dataset.sch));
   document.getElementById('pp').onclick = () => {
     if (clock.timer) { clock.userPaused = true; stopClock(); } else if (!clock.busy) { clock.userPaused = false; startClock(); }
     refreshDash();

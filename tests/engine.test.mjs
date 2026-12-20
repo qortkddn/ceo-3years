@@ -248,3 +248,20 @@ test('비서실장 교체: 12개월 대기, 경질은 반발, 재무통+회계 �
   }
   assert.ok(leaks > 5 && leaks < 35, `폭로 예약 ${leaks}/40`);
 });
+
+test('대표이사 일정: 매달 2칸, 반복하면 효과 감소, 2칸짜리 일정', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'SCH-1' });
+  E.stepMonth(s); s.pending = [];
+  assert.equal(s.slots, 2);
+  const m0 = s.g.morale; E.doSchedule(s, 'field'); const d1 = s.g.morale - m0;
+  E.doSchedule(s, 'field');
+  assert.equal(s.slots, 0);
+  assert.ok(E.scheduleOptions(s).every((o) => o.off));
+  E.stepMonth(s); s.pending = [];
+  const m1 = s.g.morale; E.doSchedule(s, 'field');
+  assert.ok(s.g.morale - m1 < d1, '세 번째 현장 방문은 효과가 작다');
+  E.doSchedule(s, 'rating'); E.stepMonth(s); s.pending = [];
+  assert.ok(E.doSchedule(s, 'overseas')); assert.equal(s.slots, 0);
+  const t = E.newGame({ name: 'x', origin: 'hired', seed: 'SCH-2' });
+  E.stepMonth(t); const e0 = t.q.exp; E.doSchedule(t, 'analyst', 'low'); assert.ok(t.q.exp < e0);
+});

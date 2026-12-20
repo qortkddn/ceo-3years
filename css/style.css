@@ -228,3 +228,17 @@ table.fs th:nth-child(3), table.fs td:nth-child(3) { font-size: 13px; }
 .tag2 { font-size: 12px; font-weight: 800; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 3px 9px; }
 .warn { margin: 10px 0 0; padding-left: 18px; font-size: 14px; color: #92400e; }
 .warn li { margin: 3px 0; }
+
+/* 대표이사 일정 */
+.sched .slots { display: flex; gap: 6px; }
+.sched .slots i { width: 12px; height: 12px; border-radius: 50%; background: var(--line, #e5e7eb); }
+.sched .slots i.on { background: var(--accent); }
+.schedgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 10px; }
+.sch { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 4px; border: 1px solid var(--line, #e5e7eb); border-radius: 14px; background: #fff; font: inherit; color: inherit; cursor: pointer; text-align: center; word-break: keep-all; }
+.sch .ic { font-size: 22px; }
+.sch b { font-size: 13px; line-height: 1.3; }
+.sch .muted { font-size: 11px; }
+.sch:disabled { opacity: .4; cursor: default; }
+.sch.inv { border-color: var(--accent); background: var(--accent-soft); }
+@media (hover: hover) { .sch:not(:disabled):hover { border-color: var(--accent); } }
+.opt .muted { display: block; font-weight: 500; font-size: 13px; margin-top: 3px; }
