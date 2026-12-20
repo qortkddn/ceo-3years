@@ -63,10 +63,14 @@ export const POLICIES = [
     effects: { asset: 3, cash: -3, sentiment: 4, later: [{ after: 24, chance: 0.5, text: '신사업이 궤도에 올랐다. 새 매출원이 생겼다.', fail: '신사업이 실패했다. 투자금 상당 부분을 손상 처리했다.', effects: { share: 3, margin: { pp: 1.0, months: 36 }, sentiment: 8 } }] } },
   { id: 'mna', icon: '🤝', title: '경쟁사 인수 (M&A)', desc: '빚을 내 경쟁사를 삽니다. 점유율이 크게 늘지만, 실적이 안 나오면 영업권 손상 위험이 있습니다.', big: true, borrow: 5, sets: 'acquired',
     effects: { asset: 5, cash: -5, share: 3.5, sentiment: 3, later: [{ after: 15, chance: 0.35, text: '인수한 회사가 부진하다. 영업권 손상을 반영했다.', effects: { cash: -1.2, sentiment: -5 } }] } },
+  { id: 'launch', icon: '🎁', title: '신제품 출시', desc: '야심작을 시장에 내놓습니다. 몇 달 뒤 반응이 나옵니다. 성공하면 점유율과 주가가 오르고, 실패하면 재고와 개발비가 남습니다.',
+    effects: { cash: -0.6, sentiment: 2, later: [{ after: 4, chance: 0.55, text: '신제품이 히트했다. 매장마다 품절이다.', fail: '신제품 반응이 미지근하다. 재고가 쌓였다.', effects: { share: 1.8, sentiment: 5, reputation: 4 } }] } },
+  { id: 'marketing', icon: '📣', title: '공격적 마케팅', desc: '광고·판촉에 크게 씁니다. 6개월간 이익률이 깎이지만 점유율이 바로 오르고, 브랜드가 남으면 더 오릅니다.',
+    effects: { margin: { pp: -0.8, months: 6 }, share: 1.0, reputation: 3, later: [{ after: 6, chance: 0.6, text: '캠페인이 화제가 되며 브랜드 인지도가 올라갔다.', fail: '광고비만 쓰고 효과는 금방 사라졌다.', effects: { share: 0.8, reputation: 3 } }] } },
   { id: 'rnd', icon: '🔬', title: 'R&D 대폭 확대', desc: '1년간 이익률이 낮아지지만, 이후 점유율과 이익률이 좋아집니다.',
     effects: { margin: { pp: -1.0, months: 12 }, morale: 6, later: [{ after: 12, text: '확대한 R&D가 신제품으로 이어졌다.', effects: { share: 2, margin: { pp: 0.8, months: 36 } } }] } },
-  { id: 'restructure', icon: '🏭', title: '구조조정', desc: '인력과 사업을 줄여 비용을 낮춥니다. 이익률이 오르지만 사기와 평판이 떨어집니다.', big: true,
-    effects: { cash: -1.0, margin: { pp: 1.2, months: 36 }, morale: -18, reputation: -8, sentiment: 4 } },
+  { id: 'restructure', icon: '🏭', title: '구조조정', desc: '인력과 사업을 줄여 비용을 낮춥니다. 당장은 퇴직금으로 현금이 나가지만, 이후 3년간 이익률이 올라 1년 안팎이면 회수합니다. 사기와 평판은 떨어집니다.', big: true,
+    effects: { cash: -1.0, margin: { pp: 1.2, months: 36 }, morale: -18, reputation: -8, sentiment: 4, later: [{ after: 12, text: '구조조정 1년, 줄어든 비용이 쌓여 퇴직금 지출을 거의 회수했다.', effects: { sentiment: 2 } }] } },
   { id: 'payout', icon: '💰', title: '특별 주주환원', desc: '대규모 자사주 소각입니다. 주가와 주주 신뢰가 오르고 현금이 줄어듭니다.', big: true,
     effects: { buyback: 2, sentiment: 7, shareholder: 10 } },
   { id: 'equity', icon: '📈', title: '유상증자', desc: '새 주식을 발행해 자본을 늘립니다. 부채비율이 내려가지만 지분 희석으로 주가가 떨어집니다.', big: true,
@@ -104,3 +108,22 @@ export const FLASH = [
   { id: 'N21', tone: 'legal', title: '노동부 특별근로감독', text: '고용노동부가 장시간 근로 의혹으로 특별근로감독을 시작했다.', effects: { morale: -3, reputation: -3, legal: 6 } },
 ];
 export const FLASH_CHANCE = 0.35;
+
+// ---------- 증시 활황 (1년 반에 한 번꼴) ----------
+export const RALLIES = [
+  { id: 'R1', title: '증시 활황', text: '외국인과 개인 자금이 몰리며 코스피가 연일 신고가를 쓰고 있다.', rise: 15, months: 3, econ: 0.3 },
+  { id: 'R2', title: '외국인 순매수 랠리', text: '외국인이 한국 대형주를 대거 사들이고 있다.', rise: 10, months: 2 },
+  { id: 'R3', title: '금리 인하 기대', text: '중앙은행이 금리 인하를 시사했다. 주식시장에 돈이 들어온다.', rise: 9, months: 2, baseRate: -0.25 },
+  { id: 'R4', title: '밸류업 정책 훈풍', text: '정부의 주주가치 제고 정책에 저평가 대형주가 재평가받고 있다.', rise: 12, months: 3 },
+];
+
+// ---------- 경영 성과 (한 번씩) ----------
+export const MILESTONES = [
+  { id: 'share20', title: '시장점유율 20% 돌파', text: '점유율이 처음으로 20%를 넘었다. 업계가 우리를 다시 보기 시작했다.' },
+  { id: 'lead', title: '업계 1위 등극!', text: '점유율 25%를 넘어 업계 1위에 올랐다. 전 직원에게 축하 메시지가 돌았다.' },
+  { id: 'top10', title: '코스피 시총 10위권 진입', text: '시가총액 순위가 10위 안으로 들어왔다.' },
+  { id: 'top5', title: '코스피 시총 5위권 진입', text: '국내 증시를 대표하는 다섯 회사 중 하나가 됐다.' },
+  { id: 'top1', title: '코스피 시가총액 1위!', text: '대한민국에서 가장 비싼 회사가 됐다.' },
+  { id: 'double', title: '시가총액 2배 달성', text: '취임 때보다 회사 가치가 두 배가 됐다.' },
+  { id: 'record', title: '사상 최대 실적', text: '연간 영업이익이 회사 역사상 최고를 기록했다.' },
+];

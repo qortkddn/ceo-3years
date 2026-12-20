@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221h';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221h';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221h';
+import * as E from './engine.js?v=20261221j';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221j';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221j';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -206,7 +206,7 @@ function econHTML() {
       <div><span class="muted">환율</span><b>${v.fx}</b>${fit(v.fxFit)}</div>
       <div><span class="muted">소비심리</span><b>${v.cons}</b>${fit(v.consFit)}</div>
     </div>
-    ${(() => { const mv = E.marketView(S); return `<div class="mkt ${mv.label === '급락장' || mv.label === '하락장' ? 'dn' : mv.label === '상승장' ? 'upm' : ''}"><span>증시</span><b>${mv.label}</b><span class="num">${mv.chg3 >= 0 ? '+' : ''}${mv.chg3.toFixed(1)}% <span class="muted">최근 3개월</span></span></div>`; })()}
+    ${(() => { const mv = E.marketView(S); return `<div class="mkt ${mv.label === '급락장' || mv.label === '하락장' ? 'dn' : mv.label === '상승장' || mv.label === '활황장' ? 'upm' : ''}"><span>증시</span><b>${mv.label}</b><span class="num">${mv.chg3 >= 0 ? '+' : ''}${mv.chg3.toFixed(1)}% <span class="muted">최근 3개월</span></span></div>`; })()}
     <div class="muted enote">기준금리 ${v.rate.toFixed(2)}% · ${esc(v.note)}</div>
     <div class="label" style="margin-top:14px">경영 기조</div>
     <div class="stance">${STANCES.map((x) => `<button class="${x.v === cur ? 'on' : ''}${x.v === sug ? ' sug' : ''}" data-st="${x.v}" ${!can && x.v !== cur ? 'disabled' : ''}>${x.short}</button>`).join('')}</div>
@@ -256,7 +256,7 @@ function showBriefing() {
   document.getElementById('cont').onclick = () => { clock.busy = false; stage(''); clock.userPaused = false; startClock(); };
 }
 function showFlash(n) {
-  const tag = { good: ['📈 호재', 'good'], bad: ['⚠️ 악재', 'bad'], legal: ['⚖️ 사법 리스크', 'legalf'] }[n.tone];
+  const tag = { good: ['📈 호재', 'good'], bad: ['⚠️ 악재', 'bad'], legal: ['⚖️ 사법 리스크', 'legalf'], milestone: ['🏆 경영 성과', 'mile'] }[n.tone];
   feed(`[${tag[0].slice(3)}] ${n.title}`);
   stage(`<div class="card agenda fade flash ${tag[1]}"><div class="head"><div class="no">${tag[0]}</div><h2>${esc(n.title)}</h2></div>
     <p style="margin:0">${esc(n.text)}</p><div class="result">${deltasHTML(n.deltas)}</div>${cont()}</div>`);
@@ -264,8 +264,8 @@ function showFlash(n) {
 }
 function showCrash(n) {
   feed(`[증시] ${n.title}`); toast(n.title);
-  stage(`<div class="card agenda fade shock"><div class="head"><div class="no">증시 급락</div><h2>📉 ${esc(n.title)}</h2></div>
-    <p style="margin:0">${esc(n.text)}</p><p class="muted" style="margin:10px 0 0">실적과 상관없이 주가가 함께 빠집니다. 연임 주총에서 주주들은 시장보다 잘 버텼는지도 일부 봅니다.</p>${cont()}</div>`);
+  stage(`<div class="card agenda fade ${n.up ? 'flash good' : 'shock'}"><div class="head"><div class="no">${n.up ? '증시 활황' : '증시 급락'}</div><h2>${n.up ? '📈' : '📉'} ${esc(n.title)}</h2></div>
+    <p style="margin:0">${esc(n.text)}</p><p class="muted" style="margin:10px 0 0">${n.up ? '실적과 상관없이 주가가 함께 오릅니다. 다만 주주들은 시장만큼 오른 것인지도 봅니다.' : '실적과 상관없이 주가가 함께 빠집니다. 연임 주총에서 주주들은 시장보다 잘 버텼는지도 일부 봅니다.'}</p>${cont()}</div>`);
   document.getElementById('cont').onclick = nextPending;
 }
 function showLegal(p) {
