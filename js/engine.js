@@ -2,9 +2,9 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-} from '../data/market.js';
-import { EVENTS, SHOCKS } from '../data/events.js';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js';
+} from '../data/market.js?v=20261220b';
+import { EVENTS, SHOCKS } from '../data/events.js?v=20261220b';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261220b';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -38,7 +38,7 @@ export function randomSeed() {
 
 // ---------- 새 게임 ----------
 export function newGame({ name, origin, seed, industry: chosen = 'random', advisor = null }) {
-  const s = { v: 1, seed, rng: hashSeed(seed) };
+  const s = { v: 2, seed, rng: hashSeed(seed) };
   const keys = Object.keys(INDUSTRIES);
   const rolled = pick(s, keys); // 항상 한 번 굴려서, 업종을 골라도 이후 난수 흐름이 같게
   const industry = chosen in INDUSTRIES ? chosen : rolled;

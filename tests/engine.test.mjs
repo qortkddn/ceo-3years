@@ -128,3 +128,10 @@ test('비서실장 작은 효과: 재무통 금리 인하, 현장통 사기 하�
   const run = (s) => { E.applyEffects(s, { inflate: 1, risk: 100 }); const r0 = s.g.reputation; while (s.mon !== 12) E.stepMonth(s); return r0 - s.g.reputation; };
   assert.ok(run(mk('principle')) < run(E.newGame({ name: 'x', origin: 'hired', seed: 'P' })));
 });
+
+test('모든 파일 주소의 버전 번호가 같다 (캐시로 예전 파일과 섞이지 않게)', async () => {
+  const { readFileSync } = await import('node:fs');
+  const all = ['index.html', 'js/ui.js', 'js/engine.js'].flatMap((f) => [...readFileSync(new URL('../' + f, import.meta.url), 'utf8').matchAll(/\?v=([\w-]+)/g)].map((m) => m[1]));
+  assert.ok(all.length >= 8, `버전 붙은 주소 ${all.length}개`);
+  assert.equal(new Set(all).size, 1);
+});

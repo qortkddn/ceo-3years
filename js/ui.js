@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js';
-import { ADVISOR_TYPES } from '../data/advisors.js';
+import * as E from './engine.js?v=20261220b';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220b';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220b';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -20,7 +20,8 @@ const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const money = (x) => `<span class="money">${E.fmt(x)}</span>`;
 const pct = (x, d = 1) => `<span class="num">${x.toFixed(d)}%</span>`;
 const save = () => { try { localStorage.setItem(SAVE, JSON.stringify({ S, agendaNo, speed: clock.speed })); } catch (_) {} };
-const loadSave = () => { try { return JSON.parse(localStorage.getItem(SAVE)); } catch (_) { return null; } };
+// 저장 형식이 바뀌면(v) 예전 저장은 버린다 — 예전 판을 새 코드로 열면 깨질 수 있어서
+const loadSave = () => { try { const d = JSON.parse(localStorage.getItem(SAVE)); return d && d.S && d.S.v === 2 ? d : null; } catch (_) { return null; } };
 const clearSave = () => { try { localStorage.removeItem(SAVE); } catch (_) {} };
 const advisorType = () => (S.advisor ? ADVISOR_TYPES[S.advisor.type] : null);
 
@@ -292,7 +293,7 @@ function showReturn() {
   agendaNo++;
   stage(`<div class="card agenda fade"><div class="head"><div class="no">이사회 안건 제${agendaNo}호 · 정기</div><h2>주주환원 방침</h2></div>
     <blockquote><span class="who">CFO</span> "이번 분기 주주환원 방침을 정해 주십시오. 현금 ${E.fmt(S.fin.cash)}입니다."</blockquote>
-    ${adviceBox(why)}
+    ${rec ? adviceBox(why) : ''}
     ${opts.map(([k, l]) => `<button class="opt" data-k="${k}">${k === rec ? '<span class="rec">비서실장 추천</span>' : ''}${l}</button>`).join('')}<div class="stamp">결재</div></div>`);
   document.querySelectorAll('.opt').forEach((b) => b.onclick = () => {
     E.shareholderReturn(S, b.dataset.k);
