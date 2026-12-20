@@ -1,6 +1,7 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 import * as E from './engine.js';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES } from '../data/market.js';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js';
+const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 
 const app = document.getElementById('app');
 const SAVE = 'ceo3.save';
@@ -25,16 +26,16 @@ function renderSetup() {
   <section class="hero fade">
     <span class="badge">이사회 안건 제1호</span>
     <h1>CEO 3년</h1>
-    <p>시가총액 20위권 상장사의 대표이사로 선임됐습니다. 임기는 3년. 결재는 당신의 몫입니다.</p>
+    <p>상장사의 대표이사로 선임됐습니다. 임기는 3년, 목표는 시가총액 1위. 결재는 당신의 몫입니다.</p>
   </section>
   ${saved && saved.S && !saved.S.ended ? `<div class="card fade"><div class="between"><div><div class="label">이어 하기</div><b>${esc(saved.S.company)} · ${saved.S.term}기 ${saved.S.year}년 ${saved.S.mon}월</b></div><button class="btn small" id="resume">이어 하기</button></div></div>` : ''}
   <div class="card fade">
     <div class="label">대표 이름</div>
     <input class="input" id="name" maxlength="10" value="${names[Math.floor(Math.random() * names.length)]}" style="margin-top:8px">
     <div class="label" style="margin-top:18px">출신</div>
-    ${Object.entries(ORIGINS).map(([k, o]) => `<button class="choice" data-o="${k}" aria-pressed="${k === origin}"><b>${o.name}</b><span>${o.desc}</span></button>`).join('')}
+    ${Object.entries(ORIGINS).map(([k, o]) => `<button class="choice" data-o="${k}" aria-pressed="${k === origin}"><span class="ic">${ICON[k]}</span><span><b>${o.name}</b><span class="d">${o.desc}</span></span></button>`).join('')}
     <div class="label" style="margin-top:18px">업종</div>
-    <p class="muted" style="margin:4px 0 0">반도체 · 자동차 · 유통 · IT 플랫폼 · 소비재 중 하나가 무작위로 정해집니다.</p>
+    <div class="chips">${Object.values(INDUSTRIES).map((i) => `<span class="chip">${i.name}</span>`).join('')}</div><p class="muted" style="margin:8px 0 0">이 중 하나가 무작위로 정해집니다. 업종마다 시작 규모가 다릅니다.</p>
     <div class="between" style="margin-top:14px"><span class="label">시드</span><span class="num" id="seed">${seed}</span></div>
   </div>
   <button class="btn fade" id="go">취임하기</button>
@@ -58,7 +59,7 @@ function renderInaug() {
   const m = E.margin(S);
   const cards = [
     ['업종', ind.name, '무작위 배정'],
-    ['시가총액', `${E.fmt(S.cap)}`, `순위표 ${E.rankOf(S)}위`],
+    ['시가총액', `${E.fmt(S.cap)}`, `코스피 ${E.rankLabel(S)}`],
     ['영업이익률', `${m.toFixed(1)}%`, `업종 평균 ${ind.margin3y[2]}%`],
     ['부채비율', `${E.debtRatio(S).toFixed(0)}%`, `업종 평균 ${ind.debtRatio}%`],
     ['신용등급', RATINGS[S.rating].grade, `조달 금리 ${E.rateOf(S).toFixed(1)}%`],
@@ -123,7 +124,7 @@ function dashboard() {
     <div class="between"><span class="name">${esc(S.company)}</span><span class="pill">${S.term}기 · ${S.year}.${String(S.mon).padStart(2, '0')}</span></div>
     <div class="between" style="margin-top:6px"><span class="price money">${price.toLocaleString('ko-KR')}원</span>
       <span class="${cls} num">${chg >= 0 ? '▲' : '▼'} ${(Math.abs(chg) * 100).toFixed(1)}% <span class="muted">임기 시작 대비</span></span></div>
-    <div class="muted">시가총액 ${money(S.cap)} · 순위표 <b class="num">${E.rankOf(S)}위</b> · ${esc(S.name)} 대표 ${S.age}세</div>
+    <div class="muted">시가총액 ${money(S.cap)} · <b class="num">${E.rankLabel(S)}</b> · ${esc(S.name)} 대표 ${S.age}세</div>
     ${spark(S.caps)}
   </div>
   <div class="card stats">
@@ -134,7 +135,7 @@ function dashboard() {
     <div class="stat"><div class="label">신용등급</div><div class="v">${RATINGS[S.rating].grade}</div><div class="muted">조달 금리 ${E.rateOf(S) == null ? '조달 불가' : E.rateOf(S).toFixed(1) + '%'}</div></div>
     <div class="stat"><div class="label">시장점유율</div><div class="v">${pct(S.share)}</div><div class="muted ${shareChg > 0 ? 'up' : shareChg < 0 ? 'down' : ''}">${shareChg ? (shareChg > 0 ? '▲ ' : '▼ ') + Math.abs(shareChg).toFixed(1) + '%p 직전 대비' : '변동 없음'}</div></div>
   </div>
-  <div class="card mind">${mind.map(([k, key]) => `<div><div class="label">${k}</div>${gauge(S.g[key])}</div>`).join('')}</div>
+  <div class="card mind">${mind.map(([k, key], i) => `<div class="g${i}"><div class="label">${k}</div>${gauge(S.g[key])}</div>`).join('')}</div>
   <div id="stage"></div>`;
 }
 
@@ -154,8 +155,8 @@ const stage = (html) => { const el = document.getElementById('stage'); el.innerH
 function showRanks() {
   const t = E.rankTable(S);
   stage(`<div class="card fade ranks"><div class="between"><h3>시가총액 순위표</h3><span class="muted">조원</span></div><ol>
-    ${t.map((r, i) => `<li class="${r.me ? 'me' : ''}"><span>${i + 1}. ${esc(r.name)}</span><span class="num">${r.cap.toFixed(1)}</span></li>`).join('')}</ol>
-    <p class="muted">다른 회사 시총은 2026.12.18 코스피 순위 기준으로 고정. 이름은 가상.</p>
+    ${t.map((r, i) => `<li class="${r.me ? 'me' : ''}"><span>${r.me && i + 1 >= RANK_LIMIT ? '순위 밖' : i + 1 + '.'} ${esc(r.name)}</span><span class="num">${r.cap.toFixed(1)}</span></li>`).join('')}</ol>
+    <p class="muted">다른 회사 시총은 2026.12.18 코스피 상위 29개사(우선주 제외) 기준으로 고정. 이름은 가상.</p>
     <button class="btn ghost" id="back">닫기</button></div>`);
   document.getElementById('back').onclick = () => { renderPlay(); idle(); };
 }
@@ -183,7 +184,7 @@ const cont = (label = '계속') => `<button class="btn" id="cont" style="margin-
 const bindCont = (fn = nextPending) => { document.getElementById('cont').onclick = () => { renderPlay(); fn(); }; };
 
 function showNews(p) {
-  stage(`<div class="card fade shock"><div class="no">${esc(p.title)}</div><p style="margin:8px 0 0">${esc(p.text)}</p>${cont()}</div>`);
+  stage(`<div class="card agenda fade shock"><div class="head"><div class="no">${esc(p.title)}</div></div><p style="margin:0">${esc(p.text)}</p>${cont()}</div>`);
   bindCont();
 }
 
@@ -204,7 +205,7 @@ function showQuarter({ q, review }) {
 function showReturn() {
   const opts = [['div', '배당 유지'], ['divUp', '배당 확대'], ['buyback', '자사주 매입 후 소각'], ['none', '환원 없이 투자 재원으로']];
   agendaNo++;
-  stage(`<div class="card agenda fade"><div class="no">이사회 안건 제${agendaNo}호 · 정기</div><h2>주주환원 방침</h2>
+  stage(`<div class="card agenda fade"><div class="head"><div class="no">이사회 안건 제${agendaNo}호 · 정기</div><h2>주주환원 방침</h2></div>
     <blockquote><span class="who">CFO</span> "이번 분기 주주환원 방침을 정해 주십시오. 현금 ${E.fmt(S.fin.cash)}입니다."</blockquote>
     ${opts.map(([k, l]) => `<button class="opt" data-k="${k}">${l}</button>`).join('')}<div class="stamp">결재</div></div>`);
   document.querySelectorAll('.opt').forEach((b) => b.onclick = () => {
@@ -240,7 +241,7 @@ function showYearEnd(p) {
 function showFunding() {
   const opts = E.fundingOptions(S);
   agendaNo++;
-  stage(`<div class="card agenda fade"><div class="no">이사회 안건 제${agendaNo}호 · 긴급</div><h2>자금 조달</h2>
+  stage(`<div class="card agenda fade"><div class="head"><div class="no">이사회 안건 제${agendaNo}호 · 긴급</div><h2>자금 조달</h2></div>
     <blockquote><span class="who">CFO</span> "운영자금이 부족합니다. 현금 ${E.fmt(S.fin.cash)}, 신용등급 ${RATINGS[S.rating].grade}입니다."</blockquote>
     ${opts.map((o) => `<button class="opt" data-k="${o.id}">${o.label} · ${money(o.amt)}${o.rate ? ` · 금리 ${o.rate.toFixed(1)}%` : ''}</button>`).join('')}
     <button class="opt" data-k="skip">조달하지 않고 버틴다</button><div class="stamp">결재</div></div>`);
@@ -251,7 +252,7 @@ function showFunding() {
 }
 
 function showVote() {
-  stage(`<div class="card agenda fade"><div class="no">정기주주총회 · ${S.term}기 임기 만료</div><h2>연임안에 도전할까요?</h2>
+  stage(`<div class="card agenda fade"><div class="head"><div class="no">정기주주총회 · ${S.term}기 임기 만료</div><h2>연임안에 도전할까요?</h2></div>
     <p class="muted">주가는 임기 시작 대비 ${((S.cap / S.termStartCap - 1) * 100).toFixed(1)}%입니다.</p>
     <button class="opt" id="run">연임안을 올린다</button><button class="opt" id="out">불출마하고 은퇴한다</button></div>`);
   document.getElementById('out').onclick = () => { E.retire(S); save(); renderEnd(); };
@@ -272,20 +273,20 @@ function showEvent() {
   if (!ev) return idle();
   if (ev.shock) {
     renderPlay();
-    stage(`<div class="card fade shock"><div class="no">긴급 속보</div><h2 style="margin:6px 0 8px">${esc(ev.title)}</h2><p style="margin:0">${esc(ev.text)}</p>${cont()}</div>`);
+    stage(`<div class="card agenda fade shock"><div class="head"><div class="no">긴급 속보</div><h2>${esc(ev.title)}</h2></div><p style="margin:0">${esc(ev.text)}</p>${cont()}</div>`);
     return bindCont(idle);
   }
   agendaNo++;
   if (ev.onShow) renderPlay();
   const cs = E.visibleChoices(S, ev);
-  stage(`<div class="card agenda fade"><div class="no">이사회 안건 제${agendaNo}호</div><h2>${esc(ev.title)}</h2>
+  stage(`<div class="card agenda fade"><div class="head"><div class="no">이사회 안건 제${agendaNo}호</div><h2>${esc(ev.title)}</h2></div>
     <blockquote><span class="who">${esc(ev.who)}</span> "${esc(ev.text)}"</blockquote>
     ${cs.map((c, i) => `<button class="opt${c.only ? ' special' : ''}" data-i="${i}">${c.only ? `<small>${ORIGINS[c.only].name}만 가능</small>` : ''}${esc(c.label)}</button>`).join('')}
     <div class="stamp">결재</div><div id="res"></div></div>`);
   document.querySelectorAll('.opt').forEach((b) => b.onclick = () => {
     const c = cs[+b.dataset.i];
     E.choose(S, ev, c);
-    document.querySelectorAll('.opt').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
+    document.querySelectorAll('.opt').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; }); b.classList.add('chosen');
     document.querySelector('.stamp').classList.add('on');
     save();
     setTimeout(() => {
@@ -310,7 +311,7 @@ function renderEnd() {
     <p>${esc(S.name)} · ${esc(S.company)} · ${S.term}기 · ${S.age}세</p></section>
   <div class="card fade story"><div class="label">CEO 일대기</div><div style="margin-top:8px">${e.story.map((t) => `<p>${esc(t)}</p>`).join('')}</div></div>
   <div class="card fade stats">
-    <div class="stat"><div class="label">최고 순위</div><div class="v num">${e.bestRank}위</div></div>
+    <div class="stat"><div class="label">최고 순위</div><div class="v num">${e.bestRank >= RANK_LIMIT ? '순위권 밖' : e.bestRank + '위'}</div></div>
     <div class="stat"><div class="label">마지막 시총</div><div class="v">${money(S.cap)}</div></div>
     <div class="stat"><div class="label">재임 기간</div><div class="v num">${Math.floor(S.month / 12)}년 ${S.month % 12}개월</div></div>
     <div class="stat"><div class="label">마지막 감사의견</div><div class="v">${S.flags.lastOpinion || '-'}</div></div>

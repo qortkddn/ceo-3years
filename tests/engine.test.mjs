@@ -41,9 +41,12 @@ test('같은 시드는 같은 시작 조건', () => {
   assert.ok(close(a.fin.cash, b.fin.cash));
 });
 
-test('시작 시총은 순위표 20위권', () => {
-  const s = E.newGame({ name: 'x', origin: 'owner', seed: 'RANK-0001' });
-  assert.ok(E.rankOf(s) >= 19 && E.rankOf(s) <= 21, `순위 ${E.rankOf(s)}`);
+test('업종별 시작 위치: 자동차 15~16위 · 유통은 순위표 밖', () => {
+  const seen = {};
+  for (let i = 0; i < 200; i++) { const s = E.newGame({ name: 'x', origin: 'owner', seed: 'RANK-' + i }); seen[s.industry] = E.rankLabel(s); }
+  assert.ok(['15위', '16위'].includes(seen.auto), seen.auto); // 같은 규모의 경쟁사와 동률
+  assert.equal(seen.retail, '30위 밖');
+  assert.equal(seen.semi, '20위');
 });
 
 test('시작 부채비율 = 업종 통계값', () => {

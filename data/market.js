@@ -3,7 +3,7 @@
 // TEMP = 게임 설정값. 근거 통계가 없으며, 밸런스 시뮬레이션으로 조정할 값
 
 // SRC: 코스피 시가총액 순위, 2026-12-18 장 마감 (factstock.net, 한국거래소 데이터)
-// 우선주(삼성전자우) 제외. 회사 이름은 전부 가상.
+// 우선주(삼성전자우) 제외 → 상위 29개사. 회사 이름은 전부 가상.
 export const MARKET_SNAPSHOT_DATE = '2026-12-18';
 export const RIVALS = [
   { name: '한결전자', cap: 1041.2 },
@@ -26,7 +26,17 @@ export const RIVALS = [
   { name: '두리에너지', cap: 32.3 },
   { name: '하나로금융', cap: 29.7 },
   { name: '바다중공업', cap: 28.9 },
+  { name: '가람전자', cap: 26.3 },
+  { name: '한울화재', cap: 25.4 },
+  { name: '새벽일렉트릭', cap: 23.2 },
+  { name: '초록포털', cap: 23.0 },
+  { name: '한결SDS', cap: 22.0 },
+  { name: '쇠빛홀딩스', cap: 21.7 },
+  { name: '푸른해운', cap: 21.5 },
+  { name: '우리미래금융', cap: 21.3 },
+  { name: '든든금융', cap: 21.2 },
 ];
+export const RANK_LIMIT = RIVALS.length + 1; // 순위표 밖이면 'n위 밖'으로 표시
 
 // SRC: 한국은행 「2025년 연간 기업경영분석」 업종별 표
 // margin3y = 매출액영업이익률 2023·2024·2025, pretax = 매출액세전순이익률 2025
@@ -64,15 +74,23 @@ export const RATINGS = [
   { grade: 'B', spread: null, bond: false },  // 신규 조달 불가
 ];
 
+// SRC: 업종별 시작 시총(조원) — 그 업종 대표 상장사의 실제 규모
+//   자동차 37.6 : 코스피 16위 자동차 기업 (2026-12-18)
+//   IT 플랫폼 23.0 : 코스피 25위 포털 기업 (2026-12-18)
+//   소비재 20.2 : 코스피 30위 소비재 기업 (2026-11-05, jusiknara)
+//   유통 2.4 : 유통 상장사 시총 1위 편의점 기업 (2026-12-16, 한스경제)
+//   반도체 29.0 : 게임 설정 — 순위표 20위권 (실제 반도체 대표주는 1·2위라 그대로 쓸 수 없음) [TEMP]
+export const START_CAP = { semi: 29.0, auto: 37.6, it: 23.0, consumer: 20.2, retail: 2.4 };
+
 // SRC: 법인세 최고세율 25% (2025년 개정, 2026년 시행) — 게임에서는 단순화해 일괄 적용
 export const TAX_RATE = 0.25;
 
 // TEMP: 게임 설정값
 export const TEMP = {
-  startCap: 29.0,         // 시작 시총(조원) — 순위표 20위권 (업종별 차등 여부 결정 대기)
   startShare: 15,         // 시작 시장점유율(%)
   cashToAssets: 0.10,     // 시작 현금 / 총자산
-  sharesOut: 2.9e8,       // 발행주식수 (시작 주가 10만원이 되도록)
+  sharesOut: 2.9e8,       // 발행주식수 — 시작 주가가 업종과 관계없이 10만원이 되도록 보정
+  startCapForPrice: 29.0,
   minCashToAssets: 0.04,  // 현금이 총자산의 이 비율 아래로 떨어지면 자금 조달 안건
   retireAge: 70,
   startAge: { owner: 45, hired: 55, insider: 57 },

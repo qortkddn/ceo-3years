@@ -1,7 +1,7 @@
 // 계산 엔진 — 화면과 분리된 순수 로직 (Node 테스트에서도 그대로 실행)
 // 단위: 금액은 조원
 import {
-  RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS,
+  RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
 } from '../data/market.js';
 import { EVENTS, SHOCKS } from '../data/events.js';
 
@@ -44,7 +44,7 @@ export function newGame({ name, origin, seed }) {
   const per = VALUATION.per[industry] ?? VALUATION.per.default;
 
   // 재무상태표 (업종 부채비율·차입금의존도) — 시총과 PBR로 자본을 정한다
-  const cap = TEMP.startCap;
+  const cap = START_CAP[industry];
   const equity = cap / VALUATION.pbr;
   const liab = equity * ind.debtRatio / 100;
   const assets = equity + liab;
@@ -91,11 +91,16 @@ export const rateOf = (s) => {
 export const assetsOf = (s) => s.fin.cash + s.fin.otherAssets;
 export const liabOf = (s) => s.fin.borrowings + s.fin.otherLiab;
 export const debtRatio = (s) => (s.fin.equity > 0 ? liabOf(s) / s.fin.equity * 100 : Infinity);
-export const priceOf = (s) => Math.round(s.cap * 1e12 / TEMP.sharesOut);
+export const priceOf = (s) => Math.round(s.cap * 1e12 / TEMP.sharesOut * (TEMP.startCapForPrice / s.startCap));
 export const margin = (s) => s.marginBase + s.cycle + s.mods.reduce((a, x) => a + x.pp, 0) + (s.g.morale - 50) / 100;
 export const annualRevenue = (s) => s.marketSize * s.share / 100;
 export function rankOf(s) {
   return RIVALS.filter((r) => r.cap > s.cap).length + 1;
+}
+// 순위표(상위 29개사) 밖이면 null
+export function rankLabel(s) {
+  const r = rankOf(s);
+  return r >= RANK_LIMIT && s.cap < RIVALS[RIVALS.length - 1].cap ? `${RANK_LIMIT}위 밖` : `${r}위`;
 }
 export function rankTable(s) {
   const all = RIVALS.map((r) => ({ ...r, me: false })).concat([{ name: s.company, cap: s.cap, me: true }]);
@@ -379,6 +384,7 @@ function titleOf(s, how) {
   if (r === 1) return '시총 1위, 전설의 CEO';
   if (r <= 3) return '재계의 거인';
   if (r <= 10) return '10대 기업을 만든 CEO';
+  if (s.industry === 'retail' && r < RANK_LIMIT) return '유통 공룡의 탄생';
   if (s.origin === 'insider' && s.term >= 2) return '샐러리맨 신화';
   return how === 'age' ? '끝까지 자리를 지킨 CEO' : '박수 받으며 떠난 CEO';
 }
