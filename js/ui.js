@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261220h';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220h';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220h';
+import * as E from './engine.js?v=20261221a';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221a';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221a';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -185,8 +185,54 @@ function dashHTML() {
     <div class="stat"><div class="label">신용등급</div><div class="v">${RATINGS[S.rating].grade}</div><div class="muted">조달 금리 ${E.rateOf(S) == null ? '조달 불가' : E.rateOf(S).toFixed(1) + '%'}</div></div>
     <div class="stat"><div class="label">시장점유율</div><div class="v">${pct(S.share)}</div><div class="muted ${shareChg > 0 ? 'up' : shareChg < 0 ? 'down' : ''}">${shareChg ? (shareChg > 0 ? '▲ ' : '▼ ') + Math.abs(shareChg).toFixed(1) + '%p 분기 대비' : '변동 없음'}</div></div>
   </div>
+  ${econHTML()}
   <div class="card mind">${mind.map(([k, key], i) => { const [t, c] = level(S.g[key]); return `<div class="g${i}"><div class="label between"><span>${k === '이사회' ? '이사회 분위기' : k}</span><span class="lv ${c}">${t}</span></div>${gauge(S.g[key])}</div>`; }).join('')}
     <div class="boardrow"><div class="label">이사회 9석 <span class="muted">우호 ${E.boardCount(S).F} · 중립 ${E.boardCount(S).N} · 비우호 ${E.boardCount(S).H}</span></div>${seatsHTML(S.board)}</div></div>${schedHTML()}`;
+}
+const FIT = { good: ['유리', 'up'], bad: ['불리', 'down'], flat: ['', ''] };
+function econHTML() {
+  const v = E.economyView(S);
+  const fit = (f) => (FIT[f][0] ? `<span class="fit ${FIT[f][1]}">${FIT[f][0]}</span>` : '');
+  const cur = S.stance || 0, can = E.canChangeStance(S);
+  const sug = E.suggestStance(S), sugL = STANCES.find((x) => x.v === sug).label;
+  const T = advisorType();
+  return `<div class="card econ">
+    <div class="label">경제 상황</div>
+    <div class="egrid">
+      <div><span class="muted">우리 업황</span><b>${v.market} ${v.marketUp ? '↗' : '↘'}</b>${fit(v.marketFit)}</div>
+      <div><span class="muted">국가 경제</span><b>${v.econ}</b>${fit(v.econFit)}</div>
+      <div><span class="muted">환율</span><b>${v.fx}</b>${fit(v.fxFit)}</div>
+      <div><span class="muted">소비심리</span><b>${v.cons}</b>${fit(v.consFit)}</div>
+    </div>
+    <div class="muted enote">기준금리 ${v.rate.toFixed(2)}% · ${esc(v.note)}</div>
+    <div class="label" style="margin-top:14px">경영 기조</div>
+    <div class="stance">${STANCES.map((x) => `<button class="${x.v === cur ? 'on' : ''}${x.v === sug ? ' sug' : ''}" data-st="${x.v}" ${!can && x.v !== cur ? 'disabled' : ''}>${x.short}</button>`).join('')}</div>
+    <div class="muted enote">${!can ? `기조를 바꾼 지 얼마 안 됐습니다. ${STANCE_COOLDOWN - (S.month - S.stanceSince)}개월 뒤 다시 바꿀 수 있습니다.` : T ? `${T.icon} ${esc(S.advisor.name)}: "지금은 ${sug === cur ? `지금 기조가 맞습니다` : `<b>${sugL}</b>으로 가시는 게 좋겠습니다`}."` : ''}</div>
+  </div>`;
+}
+const STANCE_DESC = {
+  '-2': ['이익률이 크게 오르고 현금이 쌓입니다', '신용등급 심사에 유리합니다', '점유율이 꾸준히 줄고, 호황엔 기회를 크게 놓칩니다'],
+  '-1': ['이익률이 조금 오릅니다', '신용등급 심사에 유리합니다', '점유율이 서서히 줄어듭니다'],
+  '0': ['특별한 보너스도 손실도 없습니다'],
+  '1': ['점유율이 늘고, 호황이면 더 많이 가져옵니다', '설비 투자로 현금이 매달 나갑니다', '이익률이 낮아지고, 불황이면 손실이 커집니다', '주가가 더 크게 출렁입니다'],
+  '2': ['점유율이 빠르게 늘고, 굵직한 결정 사건이 자주 옵니다', '설비 투자로 현금이 많이 나갑니다', '이익률이 크게 낮아지고, 불황이면 크게 다칩니다', '신용등급 심사에 불리합니다'],
+};
+function showStance(v) {
+  pause();
+  const x = STANCES.find((y) => y.v === v), jump = Math.abs(v - (S.stance || 0));
+  stage(`<div class="card agenda fade"><div class="head"><div class="no">경영 기조 변경</div><h2>${x.label}</h2></div>
+    <ul class="deltas">${STANCE_DESC[String(v)].map((t) => `<li><span>${t}</span></li>`).join('')}</ul>
+    ${jump >= 2 ? '<p class="warn">⚠️ 한 번에 크게 바꾸면 시장이 불안해해 주주 신뢰가 떨어집니다.</p>' : ''}
+    <p class="muted">바꾸면 ${STANCE_COOLDOWN}개월 동안 다시 바꿀 수 없습니다.</p>
+    <div class="row"><button class="btn ghost" id="back">그대로 간다</button><button class="btn" id="ok">바꾼다</button></div></div>`);
+  document.getElementById('back').onclick = resume;
+  document.getElementById('ok').onclick = () => {
+    const ds = E.setStance(S, v); refreshDash(); save(); feed(`경영 기조: ${x.label}`);
+    stage(`<div class="card agenda fade"><div class="head"><div class="no">발표</div><h2>경영 기조 '${x.label}'</h2></div>
+      <p style="margin:0">${v > 0 ? '"성장에 속도를 내겠습니다."' : v < 0 ? '"내실을 다지겠습니다."' : '"균형 있게 가겠습니다."'}</p>
+      <div class="result">${deltasHTML(ds || [])}</div>${cont('계속 ▶')}</div>`);
+    document.getElementById('cont').onclick = resume;
+  };
 }
 function schedHTML() {
   const left = S.slots ?? E.SLOTS;
@@ -214,6 +260,7 @@ function showSchedule(key, choice) {
 }
 function bindDash() {
   document.querySelectorAll('[data-sch]').forEach((b) => b.onclick = () => showSchedule(b.dataset.sch));
+  document.querySelectorAll('[data-st]').forEach((b) => b.onclick = () => { if (!b.classList.contains('on')) showStance(+b.dataset.st); });
   document.getElementById('pp').onclick = () => {
     if (clock.timer) { clock.userPaused = true; stopClock(); } else if (!clock.busy) { clock.userPaused = false; startClock(); }
     refreshDash();

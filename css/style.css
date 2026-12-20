@@ -253,3 +253,18 @@ table.fs th:nth-child(3), table.fs td:nth-child(3) { font-size: 13px; }
 .btn.pulse { animation: pulse 1.2s ease-in-out infinite; }
 @keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(91,92,240,.45); } 50% { box-shadow: 0 0 0 8px rgba(91,92,240,0); } }
 #feed { margin-bottom: 90px; }
+
+/* 경제 상황 · 경영 기조 */
+.egrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 8px; }
+.egrid > div { background: var(--soft, #f6f7fb); border-radius: 14px; padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px; word-break: keep-all; }
+.egrid .muted { width: 100%; font-size: 12px; }
+.egrid b { font-size: 16px; }
+.fit { font-size: 12px; font-weight: 800; }
+.fit.up { color: var(--up); } .fit.down { color: var(--down); }
+.enote { font-size: 13px; margin-top: 8px; word-break: keep-all; line-height: 1.5; }
+.stance { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; margin-top: 8px; background: var(--soft, #f6f7fb); padding: 4px; border-radius: 14px; }
+.stance button { border: 0; background: transparent; border-radius: 10px; padding: 9px 2px; font: inherit; font-size: 13px; font-weight: 700; color: var(--sub); cursor: pointer; word-break: keep-all; line-height: 1.2; position: relative; }
+.stance button.on { background: #fff; color: var(--accent); box-shadow: 0 2px 8px rgba(30,30,80,.12); }
+.stance button.sug:not(.on)::after { content: ''; position: absolute; top: 4px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+.stance button:disabled { opacity: .35; cursor: default; }
+p.warn { color: #92400e; font-size: 14px; }
