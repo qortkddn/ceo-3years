@@ -270,3 +270,19 @@ table.fs th:nth-child(3), table.fs td:nth-child(3) { font-size: 13px; }
 p.warn { color: #92400e; font-size: 14px; }
 .distress { position: relative; overflow: hidden; margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: #fff1f2; color: #be123c; font-size: 13px; font-weight: 700; word-break: keep-all; }
 .distress i { position: absolute; left: 0; bottom: 0; height: 3px; background: #e11d48; }
+
+/* 경영활동 · 증시 · 수사 */
+.policybtn { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 14px 16px; border: 1.5px solid var(--accent); background: var(--accent-soft); border-radius: 16px; font: inherit; color: inherit; cursor: pointer; text-align: left; word-break: keep-all; }
+.policybtn .muted { font-size: 12px; }
+.pill2 { font-size: 12px; font-weight: 800; color: #fff; background: var(--accent); border-radius: 999px; padding: 4px 10px; white-space: nowrap; }
+.pill2.off { background: #c3c6d6; }
+.opt.pol { display: flex; gap: 12px; align-items: flex-start; }
+.opt.pol .ic { font-size: 24px; line-height: 1; }
+.opt.pol .muted { display: block; font-weight: 500; font-size: 13px; margin-top: 3px; }
+.opt .need, .opt.pol .need { font-size: 11px; font-weight: 800; color: #b45309; background: #fef3c7; border-radius: 999px; padding: 2px 7px; }
+.mkt { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; padding: 10px 12px; border-radius: 14px; background: var(--soft, #f6f7fb); font-size: 14px; }
+.mkt > span:first-child { color: var(--sub); font-size: 12px; }
+.mkt.dn b, .mkt.dn .num { color: var(--down); } .mkt.upm b, .mkt.upm .num { color: var(--up); }
+.mkt .num { margin-left: auto; }
+.legal .head { background: linear-gradient(135deg, #fff1f2, #fef3c7); }
+.scold { margin: 10px 0 4px; padding: 12px 14px; border-left: 4px solid #e11d48; background: #fff1f2; border-radius: 10px; font-weight: 800; color: #9f1239; word-break: keep-all; }

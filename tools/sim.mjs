@@ -31,12 +31,21 @@ function play(seed, origin, industry, policy) {
     }
     // 일정 2칸
     if (!process.env.NOSCH) for (let k = 0; k < 2; k++) { const o = E.scheduleOptions(s).filter((x) => !x.off && x.cost === 1); if (!o.length) break; const pick = smart ? o.find((x) => !x.tired) || o[0] : o[Math.floor(E.rand(s) * o.length)]; E.doSchedule(s, pick.key, smart ? 'low' : (E.rand(s) < 0.5 ? 'low' : 'high')); }
+    // 경영활동 (1년 2번)
+    if (!process.env.NOPOL && E.policiesLeft(s) > 0 && E.rand(s) < 0.25) {
+      const opts = E.policyOptions(s).filter((o) => !o.off);
+      let pick = null;
+      if (smart) pick = (s.legal > 20 && opts.find((o) => o.id === 'compliance')) || (E.debtRatio(s) > E.ind(s).debtRatio * 1.2 && opts.find((o) => o.id === 'repay')) || opts.find((o) => o.id === 'rnd') || opts[0];
+      else pick = opts[Math.floor(E.rand(s) * opts.length)];
+      if (pick) { const ev = E.policyEvent(s, pick.id), c = ev.choices[0]; if (!E.boardNeed(s, ev, c) || E.boardVote(s, ev, c).pass) E.choose(s, ev, c); else E.boardReject(s, ev); }
+    }
     E.stepMonth(s);
     while (s.pending.length && !s.ended) {
       const p = s.pending.shift();
       if (p.type === 'funding') { const o = E.fundingOptions(s); if (o.length) E.fund(s, smart ? (E.routinePick(s, 'funding', o.map((x) => x.id)) || o[0].id) : o[Math.floor(E.rand(s) * o.length)].id); }
       if (p.type === 'return') E.shareholderReturn(s, smart ? E.routinePick(s, 'return') : ['div', 'divUp', 'buyback', 'none'][Math.floor(E.rand(s) * 4)]);
       if (p.type === 'yearEnd' && p.restated) restate++;
+      if (p.type === 'legal') { const r = E.legalChoose(s, p.stage, smart ? ({ allegation: 0, raid: 0, hearing: 0, warrant: 1 }[p.stage] ?? 0) : Math.floor(E.rand(s) * (E.legalCard(s, p.stage).choices.length))); }
       if (p.type === 'ouster') { const v = E.ousterVote(s); if (v.pass) E.endGame(s, 'fired'); }
       if (p.type === 'vote') { const v = E.vote(s); if (first === null) first = v.pass; E.resolveVote(s, v); }
     }
@@ -44,12 +53,12 @@ function play(seed, origin, industry, policy) {
   return { first, how: s.ended?.how, best: s.bestRank, years: s.month / 12, restate };
 }
 const rows = {};
-const add = (key, r) => { const o = rows[key] ||= { n: 0, pass: 0, bank: 0, fired: 0, yrs: 0, best: [] }; o.n++; o.pass += !!r.first; o.bank += r.how === 'bankrupt'; o.fired += r.how === 'fired'; o.yrs += r.years; o.best.push(r.best); };
+const add = (key, r) => { const o = rows[key] ||= { n: 0, pass: 0, bank: 0, fired: 0, yrs: 0, best: [] }; o.n++; o.pass += !!r.first; o.bank += r.how === 'bankrupt'; o.jail = (o.jail || 0) + (r.how === 'jailed'); o.fired += r.how === 'fired'; o.yrs += r.years; o.best.push(r.best); };
 for (const policy of (process.env.POL || 'random,finance,principle,field').split(',')) for (let i = 0; i < N; i++) {
   const ind = INDS[i % 5], origin = ['owner', 'hired', 'insider'][i % 3];
   const r = play(`F-${policy}-${i}`, origin, ind, policy);
   add('정책:' + policy, r); add('업종:' + ind, r); add('출신:' + origin, r);
 }
 const t = {};
-for (const [k, o] of Object.entries(rows)) { o.best.sort((a, b) => a - b); t[k] = { '1기 연임%': (o.pass / o.n * 100).toFixed(0), '부도%': (o.bank / o.n * 100).toFixed(1), '해임%': (o.fired / o.n * 100).toFixed(1), '평균 재임(년)': (o.yrs / o.n).toFixed(1), '최고순위 중앙': o.best[o.n >> 1] }; }
+for (const [k, o] of Object.entries(rows)) { o.best.sort((a, b) => a - b); t[k] = { '1기 연임%': (o.pass / o.n * 100).toFixed(0), '부도%': (o.bank / o.n * 100).toFixed(1), '해임%': (o.fired / o.n * 100).toFixed(1), '수감%': ((o.jail || 0) / o.n * 100).toFixed(1), '평균 재임(년)': (o.yrs / o.n).toFixed(1), '최고순위 중앙': o.best[o.n >> 1] }; }
 console.table(t);

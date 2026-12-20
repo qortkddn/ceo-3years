@@ -323,5 +323,37 @@ test('재무 위기가 이어지면 워크아웃(부도)으로 끝난다', () =>
 test('화면 코드에서 호출하는 함수가 모두 정의돼 있다', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
-  for (const fn of ['quietLine', 'advance', 'planMonth', 'frame', 'refreshNext', 'showSchedule', 'showStance', 'econHTML']) assert.ok(src.includes(`function ${fn}(`), fn);
+  for (const fn of ['showPolicies', 'showLegal', 'showCrash', 'renderAgenda', 'quietLine', 'advance', 'planMonth', 'frame', 'refreshNext', 'showSchedule', 'showStance', 'econHTML']) assert.ok(src.includes(`function ${fn}(`), fn);
+});
+
+test('증시 급락은 1년에 한 번꼴로 오고, 실적과 상관없이 주가를 끌어내린다', () => {
+  let n = 0;
+  for (let g = 0; g < 100; g++) { const s = E.newGame({ name: 'x', origin: 'hired', seed: 'MK' + g }); for (let m = 0; m < 24 && !s.ended; m++) { E.stepMonth(s); n += s.pending.filter((p) => p.crash).length; s.pending = []; } }
+  assert.ok(n / 100 / 2 > 0.7 && n / 100 / 2 < 1.3, `연 ${n / 200}회`);
+});
+
+test('법률 리스크: 꼼수가 쌓이면 수사, 영장심사에서 구속되면 수감 엔딩', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'LG-1' });
+  E.applyEffects(s, { inflate: 2, risk: 60 });
+  assert.ok(s.legal > 40);
+  s.case = { stage: 'warrant', heat: 100, own: true, next: 0 };
+  let jailed = false;
+  for (let i = 0; i < 20 && !jailed; i++) { const t = JSON.parse(JSON.stringify(s)); t.rng = E.hashSeed('J' + i); const r = E.legalChoose(t, 'warrant', 0); if (r.ended === 'jailed') { jailed = true; assert.equal(t.ended.how, 'jailed'); } }
+  assert.ok(jailed);
+  const c = E.newGame({ name: 'x', origin: 'hired', seed: 'LG-2' });
+  c.case = { stage: 'allegation', heat: 5, own: false, next: 0 };
+  E.legalChoose(c, 'allegation', 0);
+  assert.equal(c.case, null, '혐의가 가벼우면 내사 종결');
+});
+
+test('경영활동: 1년에 2번, 부채 상환은 차입금을 줄인다', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'PO-1' });
+  s.fin.cash += 10; s.fin.otherAssets -= 10;
+  const b0 = s.fin.borrowings;
+  const ev = E.policyEvent(s, 'repay'); E.choose(s, ev, ev.choices[0]);
+  assert.ok(s.fin.borrowings < b0);
+  const ev2 = E.policyEvent(s, 'rnd'); E.choose(s, ev2, ev2.choices[0]);
+  assert.equal(E.policiesLeft(s), 0);
+  assert.ok(E.policyOptions(s).every((o) => o.off));
+  const f = s.fin; assert.ok(Math.abs(f.cash + f.otherAssets - (f.borrowings + f.otherLiab + f.equity)) < 1e-6);
 });

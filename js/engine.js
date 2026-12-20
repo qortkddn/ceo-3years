@@ -2,12 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221b';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221b';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221b';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221d';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221d';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221d';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221b';
+import { CRASHES, LEGAL, POLICIES, POLICY_PER_YEAR } from '../data/crisis.js?v=20261221d';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221d';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221d';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -76,7 +78,7 @@ export function newGame({ name, origin, seed, industry: chosen = 'random', advis
     marginBase: base, cycle: startMargin - base, amp, mods: [],
     baseRate: BASE_RATE, rating: 0, stance: 0, stanceSince: -99,
     g: { ...ORIGINS[origin].gauges }, risk: 0,
-    sentiment: 0, cap, startCap: cap, termStartCap: cap, bestRank: 99,
+    sentiment: 0, cap, startCap: cap, termStartCap: cap, termStartIdx: 1, bestRank: 99, legal: 0, case: null, policyLog: [],
     q: { rev: 0, op: 0, net: 0 }, lastQ: null, y: blankYear(), lastY: null,
     nets: [], caps: [cap],
     flags: {}, later: [], used: [], log: [],
@@ -142,6 +144,7 @@ export function stepMonth(s) {
   s.prevCycle = s.cycle;
   s.cycle = clamp(s.cycle * 0.93 + gauss(s) * vol, -s.amp * 1.2, s.amp * 1.2);
   stepMacro(s);
+  stepMarket(s);
   stepStance(s);
   s.marketSize *= 1 + ind(s).growth / 100 / 12;
   s.mods = s.mods.filter((x) => x.until >= s.month);
@@ -189,6 +192,9 @@ export function stepMonth(s) {
   // 결산·감사 (12월)
   if (s.mon === 12) yearEnd(s);
 
+  // 법률 리스크 → 수사
+  stepLegal(s);
+
   // 재무 위기 → 워크아웃(부도) 경로
   if (stepDistress(s)) return;
 
@@ -214,7 +220,7 @@ function updateCap(s) {
   const earn = ttm * 0.5 + normal * 0.5;
   const fair = earn > 0 ? earn * per : Math.max(0.5, s.fin.equity * VALUATION.pbr * 0.6);
   const mood = 1 + (s.g.shareholder - 50) / 250 + (s.g.reputation - 50) / 500 + s.sentiment / 100 + (s.stance || 0) * 0.02; // 공격적이면 성장 프리미엄
-  const target = Math.max(0.3, fair * mood);
+  const target = Math.max(0.3, fair * mood * (s.mkt?.idx ?? 1)); // 시장 전체 분위기(지수)를 함께 탄다
   s.cap = Math.max(0.3, s.cap + (target - s.cap) * 0.25 + s.cap * gauss(s) * 0.025 * (1 + 0.25 * (s.stance || 0))); // 공격적일수록 주가가 크게 출렁인다
   s.caps.push(s.cap); if (s.caps.length > 60) s.caps.shift();
   s.bestRank = Math.min(s.bestRank, rankOf(s));
@@ -328,6 +334,10 @@ export function applyEffects(s, e = {}, from = null) {
     s.g[k] = clamp(s.g[k] + v, 0, 100);
   }
   if (e.risk) s.risk = clamp(s.risk + e.risk, 0, 100);
+  // 숨은 법률 리스크: 꼼수·덮기·이해충돌이 쌓이면 수사로 이어질 수 있다 (TEMP)
+  const lg = (e.risk > 0 ? e.risk * 0.5 : 0) + (e.inflate > 0 ? e.inflate * 12 : 0) + (e.legal || 0);
+  if (lg) s.legal = clamp((s.legal || 0) + lg, 0, 100);
+  if (e.repay) { const room = Math.max(0, s.fin.cash - assetsOf(s) * TEMP.minCashToAssets * 1.5); const x = Math.min(room, s.fin.borrowings, annualRevenue(s) * e.repay / 100); s.fin.cash -= x; s.fin.borrowings -= x; }
   if (e.seatF) flipSeats(s, 'F', e.seatF);
   if (e.seatH) flipSeats(s, 'H', e.seatH);
   if (e.inflate) {
@@ -378,6 +388,7 @@ export function choose(s, ev, choice) {
   if (choice.borrow) borrowRaw(s, annualRevenue(s) * choice.borrow / 100);
   applyEffects(s, choice.effects, ev.title);
   if (choice.sets) s.flags[choice.sets] = true;
+  if (choice.policy) s.policyLog.push({ id: choice.policy, year: s.year, month: s.month });
   addLog(s, `「${ev.title}」 — ${choice.label}.`, ev.kind === 'big' || ev.kind === 'politics');
   const pending = (choice.effects.later || []).map((l) => ({ after: l.after, chance: l.chance }));
   return { deltas: diff(b, snap(s)), pending };
@@ -450,10 +461,12 @@ export function vote(s) {
   const o = ORIGINS[s.origin];
   const friendly = o.friendlyStake;
   const bigHolder = s.origin === 'owner' ? 0 : 30;                 // TEMP: 대주주 지분
-  const bigShare = s.origin === 'owner' ? 1 : clamp((s.g.board - 30) / 40, 0, 1); // 대주주는 이사회 분위기만큼 찬성 (TEMP)
+  const bigShare = s.origin === 'owner' ? 1 : clamp((s.g.board - 20) / 40, 0, 1); // 대주주는 이사회 분위기만큼 찬성 (TEMP)
   const bigYes = bigShare >= 0.5;
   const rest = 100 - friendly - bigHolder;
-  const priceChg = s.cap / s.termStartCap - 1;
+  const absChg = s.cap / s.termStartCap - 1;
+  const relChg = (s.cap / s.termStartCap) / ((s.mkt?.idx ?? 1) / (s.termStartIdx || 1)) - 1; // 시장 대비 성과
+  const priceChg = absChg * 0.65 + relChg * 0.35; // 주주는 절대 주가를 주로 보되, 시장보다 잘했는지도 본다
   let rate = -VOTE_OFFSET + 0.45 * s.g.shareholder / 100 + clamp(priceChg, -0.5, 0.5) * 0.6 + 0.15 * s.g.reputation / 100;
   if (s.flags.lastOpinion && s.flags.lastOpinion !== '적정') rate -= 0.2;
   rate = clamp(rate, 0.05, 0.95);
@@ -467,7 +480,7 @@ export function resolveVote(s, result) {
     addLog(s, `연임 주총에서 찬성 ${result.yes.toFixed(1)}%로 연임안이 부결됐다.`, true);
     return endGame(s, 'voted');
   }
-  s.term++; s.termMonth = 0; s.termStartCap = s.cap;
+  s.term++; s.termMonth = 0; s.termStartCap = s.cap; s.termStartIdx = s.mkt?.idx ?? 1;
   addLog(s, `찬성 ${result.yes.toFixed(1)}%로 ${s.term}기 연임에 성공했다.`, true);
 }
 
@@ -481,6 +494,7 @@ export function endGame(s, how) {
 }
 function titleOf(s, how) {
   if (how === 'bankrupt') return '부도를 낸 CEO';
+  if (how === 'jailed') return '수감된 CEO';
   if (how === 'fired') return '이사회에서 해임된 CEO';
   const bad = s.flags.badOpinion;
   if (how === 'voted') return bad ? '분식의 끝은 주총장' : (s.term === 1 ? '단임으로 끝난 CEO' : `${s.term}기에서 멈춘 CEO`);
@@ -497,7 +511,7 @@ function storyOf(s, how) {
   const first = `${ind(s).name} 기업에 ${o.name} 대표로 취임했다.`;
   const notable = s.log.filter((x) => x.notable).slice(1);
   const pickN = notable.length <= 4 ? notable : [notable[0], notable[Math.floor(notable.length / 3)], notable[Math.floor(notable.length * 2 / 3)], notable[notable.length - 1]];
-  const end = { bankrupt: '결국 회사는 부도를 맞았다.', voted: '주주들은 그를 다시 선택하지 않았다.', fired: '이사회는 그를 대표이사 자리에서 끌어내렸다.', retire: '그는 스스로 물러났다.', age: `${s.age}세, 은퇴했다.` }[how];
+  const end = { bankrupt: '결국 회사는 부도를 맞았다.', jailed: '그는 대표이사 자리에서 구속돼 수감됐다.', voted: '주주들은 그를 다시 선택하지 않았다.', fired: '이사회는 그를 대표이사 자리에서 끌어내렸다.', retire: '그는 스스로 물러났다.', age: `${s.age}세, 은퇴했다.` }[how];
   return [first, ...pickN.map((x) => x.text), end];
 }
 
@@ -600,6 +614,7 @@ export const boardCount = (s) => (s.board || []).reduce((a, x) => (a[x.stance]++
 // 이 선택지가 이사회 결의를 거쳐야 하는가
 export function boardNeed(s, ev, c) {
   const e = c.effects || {};
+  if (c.board) return { quorum: 'majority', law: '상법 제393조 — 중요한 자산의 처분·대규모 차입 등은 이사회 결의' };
   if (ev.id === 'C5' && /몰아/.test(c.label)) return { quorum: 'twoThirds', law: '상법 제398조 — 주요주주 등과의 거래, 이사 3분의 2 이상 승인' };
   // 실제로 돈·자산이 크게 움직이는 실행 안건만 (아무것도 안 하는 선택은 표결 대상 아님)
   const big = c.borrow || e.issueEquity || (e.asset && e.asset >= 2) || (e.cash && Math.abs(e.cash) >= 1.5) || e.buyback || (e.share && Math.abs(e.share) >= 2 && (e.cash || e.asset));
@@ -740,7 +755,7 @@ export function replaceAdvisor(s, cand, mode) {
 
 // ---------- 대표이사 일정 (TEMP: 효과 크기·확률은 게임 설정값) ----------
 export const GAUGE_REVERT = +(globalThis.process?.env?.GREV ?? 0.03); // 게이지가 매달 50으로 돌아가는 속도 (TEMP)
-export const VOTE_OFFSET = +(globalThis.process?.env?.VOFF ?? 0.22); // 연임 주총 난이도 (TEMP)
+export const VOTE_OFFSET = +(globalThis.process?.env?.VOFF ?? 0.39); // 연임 주총 난이도 (TEMP)
 export const SLOTS = 2;
 export const SCHED_POWER = +(globalThis.process?.env?.SCHP ?? 0.3);
 export const SCHEDULE = [
@@ -966,4 +981,113 @@ function stepDistress(s) {
     return true;
   }
   return false;
+}
+
+// ---------- 증시 (억까 시장): 1년에 한 번꼴로 시장 전체가 빠진다 (TEMP) ----------
+function stepMarket(s) {
+  if (!s.mkt) s.mkt = { idx: 1, next: s.month + 4 + Math.floor(rand(s) * 9), crash: null, chg3: [] };
+  const m = s.mkt, before = m.idx;
+  if (m.crash) {
+    m.idx *= 1 - m.crash.drop / 100 / m.crash.months;
+    if (--m.crash.left <= 0) m.crash = null;
+  } else {
+    const target = 1 + (s.macro?.econ ?? 0) * 0.08;
+    m.idx = clamp(m.idx + (target - m.idx) * 0.06 + gauss(s) * 0.015, 0.4, 2);
+  }
+  if (!m.crash && s.month >= m.next) {
+    const c = pick(s, CRASHES);
+    m.crash = { ...c, left: c.months };
+    m.next = s.month + 9 + Math.floor(rand(s) * 7); // 다음 급락까지 9~15개월
+    if (c.econ && s.macro) s.macro.econ = clamp(s.macro.econ + c.econ, -1.2, 1.2);
+    if (c.baseRate) s.baseRate += c.baseRate;
+    if (c.own) applyEffects(s, { sentiment: -3 });
+    s.pending.push({ type: 'news', title: c.title, text: `${c.text} 시장 전체가 ${c.months > 1 ? `${c.months}개월에 걸쳐 ` : ''}${c.drop}%가량 빠질 수 있다.`, crash: true });
+    addLog(s, `[증시] ${c.title}`, true);
+  }
+  m.chg3.push(m.idx / before); if (m.chg3.length > 3) m.chg3.shift();
+}
+export function marketView(s) {
+  const m = s.mkt || { idx: 1, chg3: [], crash: null };
+  const c3 = (m.chg3.reduce((a, b) => a * b, 1) - 1) * 100;
+  const label = m.crash ? '급락장' : c3 < -4 ? '하락장' : c3 > 4 ? '상승장' : '보합';
+  return { label, chg3: c3, crash: m.crash?.title || null, fromTerm: ((m.idx / (s.termStartIdx || 1)) - 1) * 100 };
+}
+
+// ---------- 법률 리스크 → 의혹 → 압수수색 → 청문회 → 영장심사 → 재판 (TEMP) ----------
+const STAGE_NEXT = { allegation: 'raid', raid: 'hearing', hearing: 'warrant', warrant: 'trial' };
+const STAGE_CLEAR = { allegation: 20, raid: 28, hearing: 38 }; // 혐의 무게가 이보다 낮으면 그 단계에서 종결
+function stepLegal(s) {
+  s.legal = (s.legal || 0) * 0.99;
+  if (!s.case) {
+    const p = (s.legal || 0) / 100 * 0.07 + 0.006; // 0.6%는 근거 없는 표적 수사
+    if (rand(s) < p) {
+      const own = (s.legal || 0) >= 15;
+      s.case = { stage: 'allegation', heat: own ? Math.max(25, s.legal) : 8 + rand(s) * 12, own, next: s.month };
+    } else return;
+  }
+  if (s.month >= s.case.next && !s.pending.some((x) => x.type === 'legal')) s.pending.push({ type: 'legal', stage: s.case.stage });
+}
+export function legalCard(s, stage) {
+  const L = LEGAL[stage];
+  if (!L) return { stage, title: '1심 선고', who: '법원', text: '재판부가 판결을 선고합니다.', choices: [{ label: '선고를 듣는다' }] };
+  const text = L.textBy ? L.textBy[s.case?.own ? 'own' : 'target'] : L.text;
+  const scold = L.scolds ? L.scolds[Math.floor(rand(s) * L.scolds.length)] : null;
+  return { stage, title: L.title, who: L.who, text, scold, choices: L.choices };
+}
+export function legalChoose(s, stage, idx) {
+  const c = s.case; if (!c) return null;
+  const b = snap(s);
+  const L = LEGAL[stage];
+  let text = '', ended = null;
+  if (L?.onShow) applyEffects(s, L.onShow);
+  if (L) {
+    const ch = L.choices[idx];
+    applyEffects(s, ch.effects || {});
+    c.heat += ch.heat || 0;
+    text = ch.result;
+    if (ch.risky && rand(s) < 0.35) { c.heat += 45; applyEffects(s, { reputation: -10 }); text = '자료를 없애려던 정황이 드러났다. 증거인멸 혐의까지 붙었다.'; }
+    if (ch.gamble) {
+      if (rand(s) < 0.5) { c.heat -= 6; applyEffects(s, { reputation: 8 }); text = '논리적인 반박이 화제가 됐다. "할 말은 하는 CEO"라는 평가.'; }
+      else { c.heat += 6; applyEffects(s, { reputation: -10 }); text = '"반성 없는 태도"라는 질타가 쏟아졌다.'; }
+    }
+  }
+  applyEffects(s, { sentiment: -2 });
+  if (stage === 'warrant') {
+    const pJail = clamp((c.heat - 40) / 60, 0.05, 0.85);
+    if (rand(s) < pJail) { text = (text ? text + ' ' : '') + '영장이 발부됐다. 대표님은 그 자리에서 구속됐다.'; addLog(s, '구속영장이 발부돼 구속됐다.', true); s.case = null; endGame(s, 'jailed'); ended = 'jailed'; }
+    else { text = '영장이 기각됐다. 다만 불구속 기소돼 재판을 받게 됐다.'; applyEffects(s, { reputation: -6, board: -6 }); c.stage = 'trial'; c.next = s.month + 6; }
+  } else if (stage === 'trial') {
+    const pFree = clamp((55 - c.heat) / 60, 0.1, 0.7), pPrison = clamp((c.heat - 60) / 80, 0, 0.5), r = rand(s);
+    if (r < pFree) { text = '무죄가 선고됐다. 길었던 재판이 끝났다.'; applyEffects(s, { reputation: 8, sentiment: 4 }); s.case = null; s.legal *= 0.3; }
+    else if (r < pFree + pPrison) { text = '징역 실형이 선고됐다. 법정 구속됐다.'; addLog(s, '1심에서 실형을 선고받고 법정 구속됐다.', true); s.case = null; endGame(s, 'jailed'); ended = 'jailed'; }
+    else { text = '징역형에 집행유예가 선고됐다. 자리는 지켰지만 상처가 깊다.'; applyEffects(s, { reputation: -15, board: -15, shareholder: -10, sentiment: -4 }); s.case = null; s.legal *= 0.3; }
+  } else if (c.heat < STAGE_CLEAR[stage]) {
+    text += ` ${stage === 'allegation' ? '수사기관이 내사를 종결했다.' : stage === 'raid' ? '검찰이 무혐의 처분을 내렸다.' : '검찰이 불기소를 결정했다.'}`;
+    applyEffects(s, { reputation: 3, sentiment: 2 }); s.case = null; s.legal *= 0.5;
+  } else { c.stage = STAGE_NEXT[stage]; c.next = s.month + 2 + Math.floor(rand(s) * 2); }
+  if (s.case) c.heat = clamp(c.heat, 0, 100);
+  addLog(s, `[수사] ${legalCard(s, stage).title}: ${text}`, true);
+  return { text, deltas: diff(b, snap(s)), ended, next: s.case ? s.case.stage : null };
+}
+
+// ---------- 경영활동 (대표이사 특별 정책, 1년에 2번) ----------
+export const policiesLeft = (s) => POLICY_PER_YEAR - s.policyLog.filter((x) => x.year === s.year).length;
+export function policyOptions(s) {
+  return POLICIES.map((p) => {
+    let off = null;
+    if (policiesLeft(s) <= 0) off = '올해 경영활동을 다 썼습니다';
+    else if (p.id === 'repay' && (s.fin.borrowings <= 0.01 || s.fin.cash < assetsOf(s) * TEMP.minCashToAssets * 2)) off = '갚을 여유 현금이 없습니다';
+    else if (p.borrow && rateOf(s) == null) off = '신용등급이 낮아 차입 불가';
+    else if (s.policyLog.some((x) => x.id === p.id && s.month - x.month < 12)) off = '1년 안에 이미 시행';
+    return { ...p, off };
+  });
+}
+export function policyEvent(s, id) {
+  const p = POLICIES.find((x) => x.id === id);
+  const effects = p.id === 'repay' ? { repay: 4, shareholder: 2, sentiment: 1 } : p.effects;
+  return { id: 'P-' + id, kind: 'policy', title: p.title, who: '대표이사', text: p.desc,
+    choices: [
+      { label: '시행한다', policy: id, board: p.big, borrow: p.borrow, sets: p.sets, effects, result: `${p.title}을(를) 시행했다.` },
+      { label: '보류한다', effects: {}, result: '보류했다.', cancel: true },
+    ] };
 }
