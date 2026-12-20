@@ -2,14 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221e';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221e';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221e';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221f';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221f';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221f';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, LEGAL, POLICIES, POLICY_PER_YEAR } from '../data/crisis.js?v=20261221e';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221e';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221e';
+import { CRASHES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221f';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221f';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221f';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -142,7 +142,13 @@ export function stepMonth(s) {
   // 업황: 평균으로 돌아가려는 힘 + 무작위 충격
   const vol = Math.max(0.05, s.amp / 6);
   s.prevCycle = s.cycle;
-  s.cycle = clamp(s.cycle * 0.93 + gauss(s) * vol, -s.amp * 1.2, s.amp * 1.2);
+  // 업황은 '국면'으로 움직인다: 6~18개월마다 다음 국면(목표)이 정해지고, 그쪽으로 천천히 이동 (TEMP)
+  if (s.cycT == null || s.month >= s.cycUntil) {
+    const opts = [-0.8, -0.35, 0.35, 0.8].map((k) => k * s.amp);
+    s.cycT = opts[Math.floor(rand(s) * opts.length)];
+    s.cycUntil = s.month + 6 + Math.floor(rand(s) * 13);
+  }
+  s.cycle = clamp(s.cycle + (s.cycT - s.cycle) * 0.12 + gauss(s) * vol * 0.2, -s.amp * 1.2, s.amp * 1.2);
   stepMacro(s);
   stepMarket(s);
   stepStance(s);
@@ -192,7 +198,8 @@ export function stepMonth(s) {
   // 결산·감사 (12월)
   if (s.mon === 12) yearEnd(s);
 
-  // 법률 리스크 → 수사
+  // 수시 뉴스 (호재·악재·사법) → 법률 리스크 → 수사
+  stepFlash(s);
   stepLegal(s);
 
   // 재무 위기 → 워크아웃(부도) 경로
@@ -874,9 +881,15 @@ function stepMacro(s) {
   if (!s.macro) initMacro(s);
   const m = s.macro;
   s.prevMacro = { ...m };
-  m.econ = clamp(m.econ * 0.96 + gauss(s) * 0.1, -1.2, 1.2);
-  m.cons = clamp(m.cons * 0.9 + m.econ * 0.06 + gauss(s) * 0.1, -1.2, 1.2);
-  m.fx = clamp(m.fx * 0.95 - m.econ * 0.02 + gauss(s) * 0.1, -1.2, 1.2);
+  // 국가 경제도 국면으로: 지표마다 6~18개월짜리 목표가 있고, 그쪽으로 천천히 움직인다 (TEMP)
+  m.t = m.t || {};
+  for (const k of ['econ', 'fx', 'cons']) {
+    const t = m.t[k];
+    if (!t || s.month >= t.until) m.t[k] = { v: [-0.8, -0.35, 0.05, 0.4, 0.8][Math.floor(rand(s) * 5)], until: s.month + 6 + Math.floor(rand(s) * 13) };
+  }
+  m.econ = clamp(m.econ + (m.t.econ.v - m.econ) * 0.12 + gauss(s) * 0.02, -1.2, 1.2);
+  m.cons = clamp(m.cons + (m.t.cons.v * 0.7 + m.econ * 0.3 - m.cons) * 0.12 + gauss(s) * 0.02, -1.2, 1.2);
+  m.fx = clamp(m.fx + (m.t.fx.v - m.fx) * 0.12 + gauss(s) * 0.02, -1.2, 1.2);
   // 기준금리: 경기가 뜨거우면 올리고, 식으면 내린다 (분기마다 0.25%p)
   if (s.mon % 3 === 0) {
     if (m.econ > 0.5 && rand(s) < 0.5) s.baseRate = Math.min(6, s.baseRate + 0.25);
@@ -929,7 +942,7 @@ export function suggestStance(s) {
 }
 export function economyView(s) {
   const m = s.macro || { econ: 0, fx: 0, cons: 0 }, k = MACRO[s.industry];
-  const c = s.cycle / Math.max(0.1, s.amp), up = s.cycle >= (s.prevCycle ?? s.cycle);
+  const c = s.cycle / Math.max(0.1, s.amp), up = (s.cycT ?? s.cycle) >= s.cycle;
   const market = c > 0.5 ? '호황' : c < -0.5 ? '불황' : up ? '회복' : '둔화';
   const econ = m.econ > 0.4 ? '확장' : m.econ < -0.4 ? '침체' : m.econ >= 0 ? '보통' : '둔화';
   const fx = m.fx > 0.25 ? '원화 약세' : m.fx < -0.25 ? '원화 강세' : '보합';
@@ -993,7 +1006,7 @@ function stepMarket(s) {
     if (--m.crash.left <= 0) m.crash = null;
   } else {
     const target = 1 + (s.macro?.econ ?? 0) * 0.08;
-    m.idx = clamp(m.idx + (target - m.idx) * 0.06 + gauss(s) * 0.015, 0.4, 2);
+    m.idx = clamp(m.idx + (target - m.idx) * 0.06 + gauss(s) * 0.008, 0.4, 2);
   }
   if (!m.crash && s.month >= m.next) {
     const c = pick(s, CRASHES);
@@ -1016,11 +1029,11 @@ export function marketView(s) {
 
 // ---------- 법률 리스크 → 의혹 → 압수수색 → 청문회 → 영장심사 → 재판 (TEMP) ----------
 const STAGE_NEXT = { allegation: 'raid', raid: 'hearing', hearing: 'warrant', warrant: 'trial' };
-const STAGE_CLEAR = { allegation: 20, raid: 28, hearing: 38 }; // 혐의 무게가 이보다 낮으면 그 단계에서 종결
+const STAGE_CLEAR = { allegation: 22, raid: 32, hearing: 42 }; // 혐의 무게가 이보다 낮으면 그 단계에서 종결
 function stepLegal(s) {
   s.legal = (s.legal || 0) * 0.99;
   if (!s.case) {
-    const p = (s.legal || 0) / 100 * 0.07 + 0.006; // 0.6%는 근거 없는 표적 수사
+    const p = (s.legal || 0) / 100 * 0.05 + 0.008; // 0.8%는 근거 없는 표적 수사
     if (rand(s) < p) {
       const own = (s.legal || 0) >= 15;
       s.case = { stage: 'allegation', heat: own ? Math.max(25, s.legal) : 8 + rand(s) * 12, own, next: s.month };
@@ -1046,7 +1059,7 @@ export function legalChoose(s, stage, idx) {
     applyEffects(s, ch.effects || {});
     c.heat += ch.heat || 0;
     text = ch.result;
-    if (ch.risky && rand(s) < 0.35) { c.heat += 45; applyEffects(s, { reputation: -10 }); text = '자료를 없애려던 정황이 드러났다. 증거인멸 혐의까지 붙었다.'; }
+    if (ch.risky && rand(s) < 0.35) { c.heat += 35; applyEffects(s, { reputation: -10 }); text = '자료를 없애려던 정황이 드러났다. 증거인멸 혐의까지 붙었다.'; }
     if (ch.gamble) {
       if (rand(s) < 0.5) { c.heat -= 6; applyEffects(s, { reputation: 8 }); text = '논리적인 반박이 화제가 됐다. "할 말은 하는 CEO"라는 평가.'; }
       else { c.heat += 6; applyEffects(s, { reputation: -10 }); text = '"반성 없는 태도"라는 질타가 쏟아졌다.'; }
@@ -1054,11 +1067,11 @@ export function legalChoose(s, stage, idx) {
   }
   applyEffects(s, { sentiment: -2 });
   if (stage === 'warrant') {
-    const pJail = clamp((c.heat - 40) / 60, 0.05, 0.85);
+    const pJail = clamp((c.heat - 50) / 70, 0.03, 0.7);
     if (rand(s) < pJail) { text = (text ? text + ' ' : '') + '영장이 발부됐다. 대표님은 그 자리에서 구속됐다.'; addLog(s, '구속영장이 발부돼 구속됐다.', true); s.case = null; endGame(s, 'jailed'); ended = 'jailed'; }
     else { text = '영장이 기각됐다. 다만 불구속 기소돼 재판을 받게 됐다.'; applyEffects(s, { reputation: -6, board: -6 }); c.stage = 'trial'; c.next = s.month + 6; }
   } else if (stage === 'trial') {
-    const pFree = clamp((55 - c.heat) / 60, 0.1, 0.7), pPrison = clamp((c.heat - 60) / 80, 0, 0.5), r = rand(s);
+    const pFree = clamp((55 - c.heat) / 60, 0.1, 0.7), pPrison = clamp((c.heat - 70) / 80, 0, 0.4), r = rand(s);
     if (r < pFree) { text = '무죄가 선고됐다. 길었던 재판이 끝났다.'; applyEffects(s, { reputation: 8, sentiment: 4 }); s.case = null; s.legal *= 0.3; }
     else if (r < pFree + pPrison) { text = '징역 실형이 선고됐다. 법정 구속됐다.'; addLog(s, '1심에서 실형을 선고받고 법정 구속됐다.', true); s.case = null; endGame(s, 'jailed'); ended = 'jailed'; }
     else { text = '징역형에 집행유예가 선고됐다. 자리는 지켰지만 상처가 깊다.'; applyEffects(s, { reputation: -15, board: -15, shareholder: -10, sentiment: -4 }); s.case = null; s.legal *= 0.3; }
@@ -1102,4 +1115,18 @@ export function voteForecast(s) {
   const z = (v.yes - 50) / sigma;
   const p = 1 / (1 + Math.exp(-1.7 * z)); // 정규분포 근사
   return { p: clamp(p, 0.01, 0.99), yes: v.yes, priceChg: v.priceChg, left, audit: !!(s.flags.lastOpinion && s.flags.lastOpinion !== '적정') };
+}
+
+// ---------- 수시 뉴스 ----------
+function stepFlash(s) {
+  if (rand(s) >= FLASH_CHANCE) return;
+  const recent = (s.flashLog || []).filter((x) => s.month - x.m < 12).map((x) => x.id);
+  const pool = FLASH.filter((f) => !recent.includes(f.id) && (f.id !== 'N14' || s.origin === 'owner'));
+  if (!pool.length) return;
+  const f = pick(s, pool);
+  (s.flashLog = s.flashLog || []).push({ id: f.id, m: s.month });
+  const b = snap(s);
+  applyEffects(s, f.effects);
+  s.pending.push({ type: 'flash', tone: f.tone, title: f.title, text: f.text, deltas: diff(b, snap(s)) });
+  addLog(s, `[${f.tone === 'good' ? '호재' : f.tone === 'bad' ? '악재' : '사법'}] ${f.title}`);
 }

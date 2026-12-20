@@ -295,3 +295,6 @@ p.warn { color: #92400e; font-size: 14px; }
 .fcbar i { display: block; height: 100%; border-radius: 999px; transition: width .4s; }
 .fc.hi .fcbar i { background: #10b981; } .fc.mid .fcbar i { background: #f59e0b; } .fc.lo .fcbar i { background: #ef4444; }
 .fcwhy { font-size: 12px; }
+.flash.good .head { background: linear-gradient(135deg, #ecfdf5, #eef2ff); }
+.flash.bad .head { background: linear-gradient(135deg, #fef2f2, #fff7ed); }
+.flash.legalf .head { background: linear-gradient(135deg, #fff1f2, #fef3c7); }

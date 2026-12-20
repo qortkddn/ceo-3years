@@ -77,3 +77,30 @@ export const POLICIES = [
     effects: { cash: -0.15, reputation: 5, risk: -30, legal: -40 } },
 ];
 export const POLICY_PER_YEAR = 2;
+
+// ---------- 수시 뉴스: 회사에 터지는 호재·악재·사법 리스크 (매달 35%) ----------
+// tone: good / bad / legal
+export const FLASH = [
+  { id: 'N1', tone: 'good', title: '대형 수주 공시', text: '해외 고객사와 대규모 공급 계약을 맺었다. 공시 직후 주가가 뛰었다.', effects: { share: 0.5, sentiment: 3 } },
+  { id: 'N2', tone: 'good', title: '신제품 대박', text: '새로 내놓은 제품이 입소문을 타며 품절 행진이다.', effects: { share: 0.6, sentiment: 2, reputation: 3 } },
+  { id: 'N3', tone: 'good', title: '목표주가 줄상향', text: '증권사들이 일제히 목표주가를 올렸다.', effects: { sentiment: 3, shareholder: 3 } },
+  { id: 'N4', tone: 'good', title: '정부 국책과제 선정', text: '정부 대형 국책과제의 주관사로 선정됐다.', effects: { reputation: 4, sentiment: 2 } },
+  { id: 'N5', tone: 'good', title: '경쟁사 악재', text: '경쟁사에 대형 리콜이 터졌다. 반사이익이 기대된다.', effects: { share: 0.5, sentiment: 1.5 } },
+  { id: 'N6', tone: 'good', title: '일하기 좋은 기업 1위', text: '취업준비생 선호 기업 조사에서 1위에 올랐다.', effects: { morale: 5, reputation: 4 } },
+  { id: 'N7', tone: 'good', title: 'ESG 등급 상향', text: 'ESG 평가에서 최고 등급을 받았다. 연기금 매수세가 들어온다.', effects: { shareholder: 4, sentiment: 1.5 } },
+  { id: 'N8', tone: 'good', title: '특허 소송 승소', text: '해외 경쟁사와의 특허 소송에서 이겼다. 로열티 수입이 생긴다.', effects: { cash: 0.1, sentiment: 2 } },
+  { id: 'N9', tone: 'bad', title: '공장 화재', text: '주력 공장에서 불이 났다. 인명 피해는 없지만 생산 차질이 불가피하다.', effects: { cash: -0.2, share: -0.6, sentiment: -3 } },
+  { id: 'N10', tone: 'bad', title: '핵심 임원 경쟁사행', text: '사업부를 이끌던 핵심 임원이 경쟁사로 옮겼다.', effects: { morale: -5, sentiment: -1.5 } },
+  { id: 'N11', tone: 'bad', title: '고객정보 해킹', text: '해킹으로 고객 정보가 유출됐다. 과징금과 소송이 예상된다.', effects: { cash: -0.1, reputation: -7, legal: 5 } },
+  { id: 'N12', tone: 'bad', title: '품질 결함 의혹', text: '주력 제품에 결함이 있다는 소비자 제보가 잇따른다.', effects: { reputation: -5, share: -0.4, sentiment: -2 } },
+  { id: 'N13', tone: 'bad', title: '목표주가 하향', text: '대형 증권사가 "성장 둔화"를 이유로 목표주가를 내렸다.', effects: { sentiment: -3, shareholder: -2 } },
+  { id: 'N14', tone: 'bad', title: '오너 일가 구설', text: '오너 일가의 갑질 논란이 터졌다. 회사로 불똥이 튄다.', effects: { reputation: -6, sentiment: -1.5 } },
+  { id: 'N15', tone: 'bad', title: '대형 거래처 이탈', text: '오랜 거래처가 경쟁사로 공급선을 바꿨다.', effects: { share: -0.8, sentiment: -2 } },
+  { id: 'N16', tone: 'bad', title: '산업재해 사망사고', text: '협력업체 직원이 작업 중 숨졌다. 중대재해처벌법 수사가 시작될 수 있다.', effects: { reputation: -8, morale: -5, legal: 12 } },
+  { id: 'N17', tone: 'legal', title: '공정위 현장조사', text: '공정거래위원회가 하도급 거래를 문제 삼아 본사를 찾아왔다.', effects: { reputation: -3, legal: 10 } },
+  { id: 'N18', tone: 'legal', title: '국세청 세무조사', text: '국세청이 비정기 세무조사에 들어왔다. 추징금이 나올 수 있다.', effects: { cash: -0.1, legal: 6 } },
+  { id: 'N19', tone: 'legal', title: '내부고발', text: '퇴사한 직원이 회사의 부당 행위를 언론에 제보했다.', effects: { reputation: -5, legal: 12 } },
+  { id: 'N20', tone: 'legal', title: '금감원 감리 착수', text: '금융감독원이 회계 처리에 대한 감리에 들어갔다.', effects: { sentiment: -2, legal: 8, risk: 5 } },
+  { id: 'N21', tone: 'legal', title: '노동부 특별근로감독', text: '고용노동부가 장시간 근로 의혹으로 특별근로감독을 시작했다.', effects: { morale: -3, reputation: -3, legal: 6 } },
+];
+export const FLASH_CHANCE = 0.35;
