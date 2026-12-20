@@ -4,6 +4,7 @@ import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
 } from '../data/market.js';
 import { EVENTS, SHOCKS } from '../data/events.js';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -36,10 +37,11 @@ export function randomSeed() {
 }
 
 // ---------- 새 게임 ----------
-export function newGame({ name, origin, seed }) {
+export function newGame({ name, origin, seed, industry: chosen = 'random', advisor = null }) {
   const s = { v: 1, seed, rng: hashSeed(seed) };
   const keys = Object.keys(INDUSTRIES);
-  const industry = pick(s, keys);
+  const rolled = pick(s, keys); // 항상 한 번 굴려서, 업종을 골라도 이후 난수 흐름이 같게
+  const industry = chosen in INDUSTRIES ? chosen : rolled;
   const ind = INDUSTRIES[industry];
   const per = VALUATION.per[industry] ?? VALUATION.per.default;
 
@@ -61,7 +63,7 @@ export function newGame({ name, origin, seed }) {
   const amp = (Math.max(...m) - Math.min(...m)) / 2;
 
   Object.assign(s, {
-    name, origin, industry, company: COMPANY_NAMES[industry],
+    name, origin, industry, company: COMPANY_NAMES[industry], advisor,
     age: TEMP.startAge[origin], year: 2027, mon: 4, // 3월 주총에서 선임 → 4월부터 경영
     month: 0, term: 1, termMonth: 0,
     fin: { cash, otherAssets: assets - cash, borrowings, otherLiab: liab - borrowings, equity, inflated: 0 },
@@ -86,13 +88,15 @@ const blankYear = () => ({ rev: 0, op: 0, interest: 0, pretax: 0, tax: 0, net: 0
 export const ind = (s) => INDUSTRIES[s.industry];
 export const rateOf = (s) => {
   const r = RATINGS[s.rating];
-  return r.spread == null ? null : s.baseRate + r.spread;
+  const cut = perk(s).rateCut || 0;
+  return r.spread == null ? null : s.baseRate + r.spread - cut;
 };
+export const perk = (s) => (s.advisor ? ADVISOR_TYPES[s.advisor.type].perk : {});
 export const assetsOf = (s) => s.fin.cash + s.fin.otherAssets;
 export const liabOf = (s) => s.fin.borrowings + s.fin.otherLiab;
 export const debtRatio = (s) => (s.fin.equity > 0 ? liabOf(s) / s.fin.equity * 100 : Infinity);
 export const priceOf = (s) => Math.round(s.cap * 1e12 / TEMP.sharesOut * (TEMP.startCapForPrice / s.startCap));
-export const margin = (s) => s.marginBase + s.cycle + s.mods.reduce((a, x) => a + x.pp, 0) + (s.g.morale - 50) / 100;
+export const margin = (s) => s.marginBase + s.cycle + s.mods.reduce((a, x) => a + x.pp, 0) + (s.g.morale - 50) / 40;
 export const annualRevenue = (s) => s.marketSize * s.share / 100;
 export function rankOf(s) {
   return RIVALS.filter((r) => r.cap > s.cap).length + 1;
@@ -232,9 +236,11 @@ function yearEnd(s) {
     s.fin.otherAssets -= restated; s.fin.equity -= restated; s.y.op -= restated; s.y.net -= restated;
     opinion = s.risk >= 80 ? '부적정' : s.risk >= 40 ? '한정' : '적정';
     s.fin.inflated = 0;
-    s.g.shareholder = clamp(s.g.shareholder - 15, 0, 100);
-    s.g.reputation = clamp(s.g.reputation - 15, 0, 100);
-    s.sentiment -= opinion === '적정' ? 6 : 15;
+    const hit = 1 - (perk(s).auditShield || 0);
+    s.g.shareholder = clamp(s.g.shareholder - 22 * hit, 0, 100);
+    s.g.reputation = clamp(s.g.reputation - 18 * hit, 0, 100);
+    s.g.board = clamp(s.g.board - 10 * hit, 0, 100);
+    s.sentiment -= (opinion === '적정' ? 12 : opinion === '한정' ? 22 : 32) * hit;
     addLog(s, `외부감사에서 회계 처리가 적발돼 이익을 ${fmt(restated)} 깎는 수정을 했다. 감사의견: ${opinion}.`, true);
     s.risk = 0;
   }
@@ -270,7 +276,11 @@ export function applyEffects(s, e = {}) {
   if (e.sentiment) s.sentiment += e.sentiment;
   if (e.cycle) s.cycle -= s.amp * Math.abs(e.cycle);
   if (e.baseRate) s.baseRate += e.baseRate;
-  for (const k of ['shareholder', 'board', 'morale', 'reputation']) if (e[k]) s.g[k] = clamp(s.g[k] + e[k], 0, 100);
+  for (const k of ['shareholder', 'board', 'morale', 'reputation']) {
+    if (!e[k]) continue;
+    const v = k === 'morale' && e[k] < 0 && perk(s).moraleGuard ? e[k] * perk(s).moraleGuard : e[k];
+    s.g[k] = clamp(s.g[k] + v, 0, 100);
+  }
   if (e.risk) s.risk = clamp(s.risk + e.risk, 0, 100);
   if (e.inflate) {
     const x = R * e.inflate / 100;
@@ -340,7 +350,7 @@ export function shareholderReturn(s, kind) {
   if (kind === 'div') { const x = ttm * 0.25 / 4; s.fin.cash -= x; s.fin.equity -= x; s.g.shareholder = clamp(s.g.shareholder + 2, 0, 100); }
   if (kind === 'divUp') { const x = ttm * 0.45 / 4; s.fin.cash -= x; s.fin.equity -= x; s.g.shareholder = clamp(s.g.shareholder + 5, 0, 100); s.sentiment += 2; }
   if (kind === 'buyback') { const x = ttm * 0.3 / 4; s.fin.cash -= x; s.fin.equity -= x; s.sentiment += 4; s.g.shareholder = clamp(s.g.shareholder + 3, 0, 100); }
-  if (kind === 'none') { s.g.shareholder = clamp(s.g.shareholder - 3, 0, 100); }
+  if (kind === 'none') { s.g.shareholder = clamp(s.g.shareholder - 1.5, 0, 100); s.mods.push({ pp: 0.15, until: s.month + 12 }); } // 남긴 돈을 투자 → 1년간 이익률 소폭 개선
 }
 
 // ---------- 연임 주총 ----------
@@ -406,3 +416,68 @@ export function fmt(x) {
   return (neg ? '-' : '') + t;
 }
 export function turnMonths(s) { return s.term === 1 ? 1 : 3; }
+
+// ---------- 비서실장 ----------
+export function makeCandidates(seed) {
+  const r = { rng: hashSeed(seed + '#advisor') };
+  const types = Object.keys(ADVISOR_TYPES);
+  for (let i = types.length - 1; i > 0; i--) { const j = Math.floor(rand(r) * (i + 1)); [types[i], types[j]] = [types[j], types[i]]; }
+  const used = new Set();
+  return types.map((type) => {
+    const T = ADVISOR_TYPES[type];
+    let sur; do { sur = pick(r, SURNAMES); } while (used.has(sur)); used.add(sur);
+    return { type, name: sur + pick(r, GIVEN), age: 48 + Math.floor(rand(r) * 16), bio: pick(r, T.bios), phrase: pick(r, T.phrases) };
+  });
+}
+
+// 선택지 효과를 비교 가능한 숫자로 (나중 효과는 확률·지연을 감안해 절반)
+function features(c) {
+  const f = { cash: 0, share: 0, margin: 0, sentiment: 0, shareholder: 0, board: 0, morale: 0, reputation: 0, risk: 0, inflate: 0 };
+  const add = (e, k = 1) => {
+    if (!e) return;
+    if (e.cash && !e.asset) f.cash += e.cash * k;
+    if (e.buyback) { f.cash -= e.buyback * k; f.sentiment += 2 * k; }
+    if (e.share) f.share += e.share * k;
+    if (e.margin) f.margin += e.margin.pp * e.margin.months / 12 * k;
+    if (e.issueEquity) f.sentiment -= 2 * k;
+    for (const x of ['sentiment', 'shareholder', 'board', 'morale', 'reputation', 'risk', 'inflate']) if (e[x]) f[x] += e[x] * k;
+    if (e.later) for (const l of e.later) add(l.effects, 0.5 * (l.chance ?? 1));
+  };
+  add(c.effects);
+  if (c.borrow) f.cash -= c.borrow * 0.1; // 빚 부담
+  return f;
+}
+const POS = { cash: '현금이 들어옵니다', share: '점유율을 지킬 수 있습니다', margin: '이익률이 좋아집니다', sentiment: '시장이 반길 겁니다', shareholder: '주주들이 반길 겁니다', board: '이사회가 좋아할 겁니다', morale: '직원들이 힘을 얻습니다', reputation: '회사 평판에 도움이 됩니다', inflate: '이번 실적이 좋아 보이게 됩니다' };
+const NEG = { cash: '돈은 들지만', share: '점유율은 조금 내주지만', margin: '이익률은 잠시 떨어지지만', morale: '직원 반발은 감수하셔야 하지만', reputation: '여론은 나빠질 수 있지만', board: '이사회는 불편해하겠지만', shareholder: '주주 반응은 차갑겠지만', sentiment: '주가는 잠시 흔들리겠지만' };
+
+export function recommend(s, ev, choices) {
+  if (!s.advisor) return null;
+  const T = ADVISOR_TYPES[s.advisor.type];
+  const scored = choices.map((c, i) => {
+    const f = features(c);
+    const score = Object.entries(T.w).reduce((a, [k, w]) => a + w * f[k], 0);
+    return { i, f, score };
+  });
+  const best = scored.reduce((a, b) => (b.score > a.score ? b : a));
+  const f = best.f;
+  const contrib = Object.keys(POS).map((k) => ({ k, v: (T.w[k] || 0) * f[k] }));
+  const pos = contrib.filter((x) => x.v > 0 && f[x.k] > 0).sort((a, b) => b.v - a.v).slice(0, 2).map((x) => POS[x.k]);
+  const negKey = Object.keys(NEG).filter((k) => f[k] < 0).sort((a, b) => f[a] * (T.w[a] || 0) - f[b] * (T.w[b] || 0))[0];
+  let text;
+  if (s.advisor.type === 'principle' && choices.some((c) => features(c).inflate > 0) && f.inflate <= 0)
+    text = '숫자를 꾸미는 건 결국 감사에서 문제가 됩니다. 보수적으로 처리하시죠.';
+  else if (!pos.length) {
+    const others = choices.filter((_, i) => i !== best.i).map(features);
+    if (f.risk <= 0 && others.some((x) => x.risk > 0 || x.inflate > 0)) text = '괜히 숫자를 건드리지 않는 게 낫습니다.';
+    else if (others.some((x) => x.morale < 0 || x.reputation < 0)) text = '다른 길은 뒷말이 나옵니다. 이쪽이 조용합니다.';
+    else text = '어느 쪽도 아프지만, 이게 상처가 가장 작습니다.';
+  }
+  else text = (negKey ? NEG[negKey] + ' ' : '') + pos.join('. ') + '.';
+  return { index: best.i, text: `${s.advisor.phrase} ${text}` };
+}
+export function routinePick(s, kind, ids) {
+  if (!s.advisor) return null;
+  const p = ROUTINE_PICKS[s.advisor.type][kind];
+  if (kind === 'return') return p;
+  return p.find((id) => ids.includes(id)) ?? null;
+}

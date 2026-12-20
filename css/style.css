@@ -100,7 +100,7 @@ button { font: inherit; color: inherit; cursor: pointer; -webkit-tap-highlight-c
 .agenda .who { font-weight: 700; color: var(--accent); margin-right: 4px; }
 .agenda blockquote { margin: 0; padding: 14px 16px; background: #f9fafe; border-radius: 16px; }
 .opt { display: block; width: 100%; text-align: left; border: 1.5px solid var(--line); background: #fff; border-radius: 16px; padding: 15px 16px; margin-top: 8px; font-weight: 600; transition: border-color .15s, background .15s; }
-.opt:hover:not([disabled]) { border-color: var(--accent); background: #fafaff; }
+@media (hover: hover) { .opt:hover:not([disabled]) { border-color: var(--accent); background: #fafaff; } }
 .opt.chosen { border-color: var(--accent); background: var(--accent-soft); }
 .opt.special { border-color: #d9d4ff; background: #fbfaff; }
 .opt.special small { display: table; margin-bottom: 4px; font-weight: 700; font-size: 11px; color: #fff; background: var(--accent-2); border-radius: 999px; padding: 2px 8px; }
@@ -133,3 +133,40 @@ table.fs th:first-child { text-align: left; color: var(--accent); }
 .fade { animation: fade .3s ease-out; }
 @keyframes fade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .fade, .flip .in, .stamp, .btn { animation: none; transition: none; } }
+
+/* 업종 칩 선택 */
+button.chip { border: 1.5px solid transparent; cursor: pointer; }
+button.chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent); }
+
+/* 비서실장 후보 */
+.choice.adv b { font-size: 17px; }
+.choice .tag, .advice .tag { display: inline-block; font-size: 11px; font-weight: 800; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 8px; margin: 4px 0; }
+.choice .pro, .choice .con { display: block; font-size: 13px; margin-top: 2px; }
+.choice .pro { color: var(--c-board); } .choice .con { color: #c2410c; }
+
+/* 비서실장 의견 */
+.advice { margin-top: 10px; padding: 12px 14px; border-radius: 16px; border: 1.5px dashed #d6d8ff; background: #fbfbff; }
+.advice .who2 { font-size: 13px; font-weight: 800; color: var(--ink); }
+.advice p { margin: 4px 0 0; font-size: 15px; }
+.rec { display: table; margin-bottom: 4px; font-size: 11px; font-weight: 800; color: #fff; background: var(--c-board); border-radius: 999px; padding: 2px 8px; }
+
+/* 시간 조작 */
+.toolbar { justify-content: space-between; align-items: center; }
+.speed { display: flex; gap: 6px; }
+.ctl { border: 0; background: #fff; box-shadow: var(--shadow); border-radius: 12px; padding: 8px 12px; font-size: 14px; font-weight: 700; }
+.ctl.on { background: var(--accent); color: #fff; }
+#pp { min-width: 44px; font-size: 13px; letter-spacing: -1px; }
+.month { height: 3px; background: #eceef6; border-radius: 2px; margin-top: 10px; overflow: hidden; }
+.month i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.month i.run { animation: monthbar linear infinite; }
+@keyframes monthbar { from { width: 0; } to { width: 100%; } }
+
+/* 지나가는 소식 */
+.feed { padding: 12px 16px; font-size: 14px; }
+.feed:empty { display: none; }
+.feed .fl { padding: 5px 0; border-bottom: 1px solid var(--line); }
+.feed .fl:last-child { border-bottom: 0; }
+.feed .fl:first-child { font-weight: 600; }
+.toast { position: fixed; left: 50%; bottom: 20px; transform: translate(-50%, 30px); opacity: 0; max-width: 440px; width: calc(100% - 32px);
+  background: rgba(29, 36, 51, .92); color: #fff; padding: 12px 16px; border-radius: 14px; font-size: 14px; transition: .3s; pointer-events: none; z-index: 10; }
+.toast.show { transform: translate(-50%, 0); opacity: 1; }

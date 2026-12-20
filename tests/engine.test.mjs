@@ -92,3 +92,39 @@ test('무작위 플레이 3천 판: 모두 끝나고 엔딩이 한 종류로 쏠
   }
   console.log('엔딩 분포', tally, '평균 임기 수', (terms / 3000).toFixed(2));
 });
+
+test('업종을 고르면 그 업종으로 시작, 무작위면 시드대로', () => {
+  const a = E.newGame({ name: 'x', origin: 'owner', seed: 'IND-1', industry: 'retail' });
+  assert.equal(a.industry, 'retail');
+  const b = E.newGame({ name: 'x', origin: 'owner', seed: 'IND-1' });
+  const c = E.newGame({ name: 'x', origin: 'owner', seed: 'IND-1', industry: 'random' });
+  assert.equal(b.industry, c.industry);
+});
+
+test('비서실장 후보: 성향 3종이 한 명씩, 같은 시드면 같은 사람', () => {
+  const a = E.makeCandidates('ADV-1'), b = E.makeCandidates('ADV-1');
+  assert.deepEqual(a, b);
+  assert.deepEqual(a.map((x) => x.type).sort(), ['field', 'finance', 'principle']);
+  const names = new Set();
+  for (let i = 0; i < 200; i++) E.makeCandidates('ADV-' + i).forEach((x) => names.add(x.name));
+  assert.ok(names.size > 450, `200판 600명 중 서로 다른 이름 ${names.size}개`);
+});
+
+test('재무통은 개발비 자산화를, 원칙파는 비용 처리를 권한다', async () => {
+  const { EVENTS } = await import('../data/events.js');
+  const ev = EVENTS.find((e) => e.id === 'B2');
+  const mk = (type) => E.newGame({ name: 'x', origin: 'hired', seed: 'R', advisor: { type, name: 'x', age: 50, bio: '', phrase: '' } });
+  const f = mk('finance'), p = mk('principle');
+  assert.match(ev.choices[E.recommend(f, ev, ev.choices).index].label, /자산/);
+  assert.match(ev.choices[E.recommend(p, ev, ev.choices).index].label, /비용/);
+});
+
+test('비서실장 작은 효과: 재무통 금리 인하, 현장통 사기 하락 완화, 원칙파 감사 피해 절반', () => {
+  const mk = (type) => E.newGame({ name: 'x', origin: 'hired', seed: 'P', advisor: { type, name: 'x', age: 50, bio: '', phrase: '' } });
+  const none = E.newGame({ name: 'x', origin: 'hired', seed: 'P' });
+  assert.ok(E.rateOf(mk('finance')) < E.rateOf(none));
+  const fd = mk('field'), m0 = fd.g.morale; E.applyEffects(fd, { morale: -10 });
+  assert.ok(m0 - fd.g.morale < 10);
+  const run = (s) => { E.applyEffects(s, { inflate: 1, risk: 100 }); const r0 = s.g.reputation; while (s.mon !== 12) E.stepMonth(s); return r0 - s.g.reputation; };
+  assert.ok(run(mk('principle')) < run(E.newGame({ name: 'x', origin: 'hired', seed: 'P' })));
+});
