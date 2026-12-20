@@ -164,3 +164,62 @@ test('결재하면 주가가 그 자리에서 움직인다', async () => {
   const r = E.choose(s, ev, ev.choices[1]);            // 자사주 매입 → 주가 반등
   assert.ok(r.deltas.find((d) => d.k === 'price').up);
 });
+
+test('이사회: 9석, 출신에 따라 시작 구성이 다르다', () => {
+  let ownerF = 0, hiredF = 0;
+  for (let i = 0; i < 100; i++) {
+    const o = E.newGame({ name: 'x', origin: 'owner', seed: 'BO' + i }), h = E.newGame({ name: 'x', origin: 'hired', seed: 'BO' + i });
+    assert.equal(o.board.length, 9);
+    assert.equal(o.board.filter((d) => d.kind === 'indep').length, 5, '독립이사 과반');
+    ownerF += E.boardCount(o).F; hiredF += E.boardCount(h).F;
+  }
+  assert.ok(ownerF > hiredF * 1.5, `우호 이사 평균 오너 ${ownerF / 100} vs 영입 ${hiredF / 100}`);
+});
+
+test('이사회: 계열사 거래는 3분의 2, 사소한 안건은 대표 전결', async () => {
+  const { EVENTS } = await import('../data/events.js');
+  const s = E.newGame({ name: 'x', origin: 'owner', seed: 'BN' });
+  const c5 = EVENTS.find((e) => e.id === 'C5');
+  assert.equal(E.boardNeed(s, c5, c5.choices[0]).quorum, 'twoThirds');
+  const b14 = EVENTS.find((e) => e.id === 'B14');
+  assert.equal(E.boardNeed(s, b14, b14.choices[0]), null);
+  const a2 = EVENTS.find((e) => e.id === 'A2');
+  assert.equal(E.boardNeed(s, a2, a2.choices[2]), null, '포기는 표결 대상 아님');
+});
+
+test('이사회: 규모를 줄여 재상정하면 효과가 절반', async () => {
+  const { EVENTS } = await import('../data/events.js');
+  const a2 = EVENTS.find((e) => e.id === 'A2');
+  const c = E.scaledChoice(a2.choices[0]);
+  assert.equal(c.effects.share, a2.choices[0].effects.share / 2);
+  assert.equal(c.borrow, a2.choices[0].borrow / 2);
+  assert.ok(c.revised);
+});
+
+test('정기주총: 매년 3월 임기 만료 이사가 교체된다', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'AGM-1' });
+  let agm = null;
+  for (let i = 0; i < 24 && !agm; i++) { E.stepMonth(s); agm = s.pending.find((p) => p.type === 'agm'); s.pending = []; }
+  assert.ok(agm && agm.changes.length >= 1);
+  assert.equal(s.mon, 3);
+  assert.ok(s.board.every((d) => d.ends > s.year - 1));
+});
+
+test('비서실장은 이사회에서 막힐 안건을 권하지 않는다', async () => {
+  const { EVENTS } = await import('../data/events.js');
+  const c5 = EVENTS.find((e) => e.id === 'C5');
+  for (const type of ['finance', 'field']) {
+    const s = E.newGame({ name: 'x', origin: 'hired', seed: 'RB', advisor: { type, name: 'x', age: 50, bio: '', phrase: '' } });
+    const cs = E.visibleChoices(s, c5);
+    assert.ok(!/몰아/.test(cs[E.recommend(s, c5, cs).index].label), type);
+  }
+});
+
+test('정기주총에서 사내이사는 비우호로 바뀌지 않는다', () => {
+  for (let i = 0; i < 50; i++) {
+    const s = E.newGame({ name: 'x', origin: 'insider', seed: 'IN' + i });
+    s.g.shareholder = 5;
+    for (let m = 0; m < 40; m++) { E.stepMonth(s); s.pending = []; if (s.ended) break; }
+    assert.ok(s.board.filter((d) => d.kind === 'inside').every((d) => d.stance !== 'H' || d.ends <= 2028));
+  }
+});

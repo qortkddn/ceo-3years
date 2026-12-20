@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261220d';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220d';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220d';
+import * as E from './engine.js?v=20261220e';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220e';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220e';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -147,6 +147,10 @@ function quartPos(x, { q1, median, q3 }) {
   return x <= median ? 25 + (x - q1) / (median - q1) * 25 : 50 + (x - median) / (q3 - median) * 25;
 }
 
+const STANCE = { F: '우호', N: '중립', H: '비우호' };
+function seatsHTML(seats, votes) {
+  return `<div class="seats">${seats.map((d, i) => `<span class="seat ${d.stance}${d.kind === 'indep' ? ' indep' : ''}${votes ? ' pending' : ''}" data-i="${i}" title="${d.kind === 'indep' ? '독립이사' : '사내이사'} · ${STANCE[d.stance]}"></span>`).join('')}</div>`;
+}
 function dashHTML() {
   const chg = S.cap / S.termStartCap - 1;
   const m = E.margin(S), dr = E.debtRatio(S);
@@ -178,7 +182,8 @@ function dashHTML() {
     <div class="stat"><div class="label">신용등급</div><div class="v">${RATINGS[S.rating].grade}</div><div class="muted">조달 금리 ${E.rateOf(S) == null ? '조달 불가' : E.rateOf(S).toFixed(1) + '%'}</div></div>
     <div class="stat"><div class="label">시장점유율</div><div class="v">${pct(S.share)}</div><div class="muted ${shareChg > 0 ? 'up' : shareChg < 0 ? 'down' : ''}">${shareChg ? (shareChg > 0 ? '▲ ' : '▼ ') + Math.abs(shareChg).toFixed(1) + '%p 분기 대비' : '변동 없음'}</div></div>
   </div>
-  <div class="card mind">${mind.map(([k, key], i) => `<div class="g${i}"><div class="label">${k}</div>${gauge(S.g[key])}</div>`).join('')}</div>`;
+  <div class="card mind">${mind.map(([k, key], i) => `<div class="g${i}"><div class="label">${k === '이사회' ? '이사회 분위기' : k}</div>${gauge(S.g[key])}</div>`).join('')}
+    <div class="boardrow"><div class="label">이사회 9석 <span class="muted">우호 ${E.boardCount(S).F} · 중립 ${E.boardCount(S).N} · 비우호 ${E.boardCount(S).H}</span></div>${seatsHTML(S.board)}</div></div>`;
 }
 function bindDash() {
   document.getElementById('pp').onclick = () => {
@@ -283,7 +288,7 @@ function nextPending() {
   if (S.ended) { save(); return renderEnd(); }
   const p = S.pending.shift();
   if (!p) return resume();
-  ({ news: (n) => { feed(n.text); nextPending(); }, outcome: showOutcome, quarter: showQuarter, return: showReturn, yearEnd: showYearEnd, funding: showFunding, vote: showVote })[p.type](p);
+  ({ news: (n) => { feed(n.text); nextPending(); }, agm: showAgm, ouster: showOuster, outcome: showOutcome, quarter: showQuarter, return: showReturn, yearEnd: showYearEnd, funding: showFunding, vote: showVote })[p.type](p);
 }
 const cont = (label = '계속') => `<button class="btn" id="cont" style="margin-top:14px">${label}</button>`;
 const bindCont = (fn = nextPending) => { document.getElementById('cont').onclick = () => { refreshDash(); fn(); }; };
@@ -315,6 +320,30 @@ function showQuarter({ q, review }) {
   bindCont();
 }
 
+function showAgm(p) {
+  const kind = (c) => (c.kind === 'indep' ? (c.auditSeat ? '독립이사 (감사위원 분리선출)' : '독립이사') : '사내이사');
+  stage(`<div class="card agenda fade"><div class="head"><div class="no">${p.year}년 정기주주총회</div><h2>이사 ${p.changes.length}명 선임</h2></div>
+    <ul class="deltas">${p.changes.map((c) => `<li class="${c.after === 'F' ? 'up' : c.after === 'H' ? 'down' : ''}"><span>${kind(c)}</span><b>${c.before === c.after ? STANCE[c.after] + ' 재선임' : STANCE[c.before] + ' → ' + STANCE[c.after]}</b></li>`).join('')}</ul>
+    <div class="label" style="margin-top:12px">새 이사회 — 우호 ${p.count.F} · 중립 ${p.count.N} · 비우호 ${p.count.H}</div>${seatsHTML(S.board)}
+    <p class="muted law">이사 임기 3년, 매년 일부 교체. 대규모 상장사는 집중투표를 배제할 수 없고, 감사위원 분리선출 자리는 대주주 의결권이 3%로 제한됩니다.</p>
+    ${cont()}</div>`);
+  feed(`정기주총 — 이사회 우호 ${p.count.F} · 중립 ${p.count.N} · 비우호 ${p.count.H}`);
+  bindCont();
+}
+function showOuster() {
+  const v = E.ousterVote(S);
+  stage(`<div class="card agenda fade shock"><div class="head"><div class="no">긴급 이사회</div><h2>대표이사 해임안 상정</h2></div>
+    <p style="margin:0">비우호 이사가 과반을 차지했습니다. 이사회가 대표이사 해임안을 표결에 부칩니다.</p>
+    <div class="result vote" id="res">${seatsHTML(S.board, true)}<div class="tally num" id="tally">표결 중…</div></div><div id="after"></div></div>`);
+  animateVotes(v.votes, () => {
+    document.getElementById('tally').innerHTML = `해임 찬성 ${v.yes} · 반대 ${9 - v.yes} — <b class="${v.pass ? 'down' : 'up'}">${v.pass ? '해임 가결' : '부결, 자리를 지켰다'}</b>`;
+    document.getElementById('after').innerHTML = cont(v.pass ? '엔딩 보기' : '계속');
+    document.getElementById('cont').onclick = () => {
+      if (v.pass) { E.endGame(S, 'fired'); save(); return renderEnd(); }
+      S.g.board = Math.max(0, S.g.board - 8); refreshDash(); nextPending();
+    };
+  });
+}
 function showOutcome(p) {
   stage(`<div class="card agenda fade ${p.fail ? 'shock' : ''}"><div class="head"><div class="no">${p.after}개월 전 결재의 결과</div><h2>${esc(p.from || '지난 결정')}</h2></div>
     <p style="margin:0"><b>${esc(p.text)}</b></p>
@@ -411,22 +440,64 @@ function showEvent() {
   stage(`<div class="card agenda fade"><div class="head"><div class="no">이사회 안건 제${agendaNo}호</div><h2>${esc(ev.title)}</h2></div>
     <blockquote><span class="who">${esc(ev.who)}</span> "${esc(ev.text)}"</blockquote>
     ${rec ? adviceBox(rec.text) : ''}
-    ${cs.map((c, i) => `<button class="opt${c.only ? ' special' : ''}" data-i="${i}">${c.only ? `<small>${ORIGINS[c.only].name}만 가능</small>` : ''}${rec && rec.index === i ? '<span class="rec">비서실장 추천</span>' : ''}${esc(c.label)}</button>`).join('')}
+    ${cs.map((c, i) => `<button class="opt${c.only ? ' special' : ''}" data-i="${i}">${c.only ? `<small>${ORIGINS[c.only].name}만 가능</small>` : ''}<span class="tags">${rec && rec.index === i ? '<span class="rec">비서실장 추천</span>' : ''}${E.boardNeed(S, ev, c) ? '<span class="need">이사회 결의</span>' : ''}</span>${esc(c.label)}</button>`).join('')}
     <div class="stamp">결재</div><div id="res"></div></div>`);
-  document.querySelectorAll('.opt').forEach((b) => b.onclick = () => {
-    const c = cs[+b.dataset.i];
-    const out = E.choose(S, ev, c);
-    document.querySelectorAll('.opt').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
-    b.classList.add('chosen');
-    document.querySelector('.stamp').classList.add('on');
-    feed(`「${ev.title}」 ${c.label}`);
-    refreshDash(); save();
-    setTimeout(() => {
-      document.getElementById('res').innerHTML = `<div class="result fade"><b>${esc(c.result)}</b>${deltasHTML(out.deltas, out.pending)}</div>${cont('계속 ▶')}`;
-      document.getElementById('res').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
-      document.getElementById('cont').onclick = resume;
-    }, 350);
+  bindOpts(ev, cs);
+}
+function bindOpts(ev, cs, banned = []) {
+  document.querySelectorAll('#stage .opt[data-i]').forEach((b) => {
+    const i = +b.dataset.i;
+    if (banned.includes(i)) { b.disabled = true; b.style.opacity = .4; return; }
+    b.disabled = false; b.style.opacity = '';
+    b.onclick = () => decide(ev, cs, i, b, banned);
   });
+}
+function lockOpts(b) {
+  document.querySelectorAll('#stage .opt').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
+  b.classList.add('chosen');
+}
+function decide(ev, cs, i, b, banned, revised = false) {
+  const c = revised ? E.scaledChoice(cs[i]) : cs[i];
+  lockOpts(b);
+  const need = E.boardNeed(S, ev, c);
+  if (!need) return execute(ev, c, '결재');
+  const v = E.boardVote(S, ev, c);
+  const box = document.getElementById('res');
+  box.innerHTML = `<div class="result fade vote"><div class="between"><b>이사회 상정${revised ? ' (규모 축소)' : ''}</b><span class="muted">${need.quorum === 'twoThirds' ? '3분의 2 이상 찬성' : '과반 찬성'} 필요</span></div>
+    ${seatsHTML(S.board, true)}<div class="tally num" id="tally">표결 중…</div><p class="muted law">${esc(need.law)}</p></div>`;
+  box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  animateVotes(v.votes, () => {
+    document.getElementById('tally').innerHTML = `찬성 ${v.yes} · 반대 ${v.no} — <b class="${v.pass ? 'up' : 'down'}">${v.pass ? '가결' : '부결'}</b>`;
+    if (v.pass) return setTimeout(() => execute(ev, c, '가결'), 500);
+    E.boardReject(S, ev); refreshDash(); save();
+    const stamp = document.querySelector('#stage .stamp'); stamp.textContent = '부결'; stamp.classList.add('on', 'no');
+    feed(`「${ev.title}」 ${c.label} — 이사회 부결`);
+    const canRevise = !revised && JSON.stringify(E.scaledChoice(cs[i]).effects) !== JSON.stringify(cs[i].effects);
+    box.insertAdjacentHTML('beforeend', `<div class="row" style="margin-top:12px">
+      ${canRevise ? '<button class="btn ghost" id="revise">규모를 줄여 재상정</button>' : ''}<button class="btn ghost" id="other">다른 안 고르기</button></div>`);
+    const again = () => { stamp.classList.remove('on', 'no'); stamp.textContent = '결재'; box.innerHTML = ''; };
+    if (canRevise) document.getElementById('revise').onclick = () => { again(); decide(ev, cs, i, b, banned, true); };
+    document.getElementById('other').onclick = () => { again(); b.classList.remove('chosen'); bindOpts(ev, cs, [...banned, i]); };
+  });
+}
+function animateVotes(votes, done) {
+  votes.forEach((v, k) => setTimeout(() => {
+    const el = document.querySelector(`#res .seat[data-i="${k}"]`);
+    if (el) { el.classList.remove('pending'); el.classList.add(v.yes ? 'yes' : 'no'); }
+  }, 180 * (k + 1)));
+  setTimeout(done, 180 * (votes.length + 1));
+}
+function execute(ev, c, label) {
+  const out = E.choose(S, ev, c);
+  const stamp = document.querySelector('#stage .stamp'); stamp.textContent = label; stamp.classList.add('on');
+  feed(`「${ev.title}」 ${c.label}${label === '가결' ? ' — 이사회 가결' : ''}`);
+  refreshDash(); save();
+  setTimeout(() => {
+    const box = document.getElementById('res');
+    box.insertAdjacentHTML('beforeend', `<div class="result fade"><b>${esc(c.result)}</b>${deltasHTML(out.deltas, out.pending)}</div>${cont('계속 ▶')}`);
+    document.getElementById('cont').onclick = resume;
+    document.getElementById('cont').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }, 350);
 }
 function stampThen(b, fn) {
   document.querySelectorAll('.opt').forEach((x) => x.disabled = true);
