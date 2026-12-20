@@ -126,7 +126,11 @@ test('비서실장 작은 효과: 재무통 금리 인하, 현장통 사기 하�
   const fd = mk('field'), m0 = fd.g.morale; E.applyEffects(fd, { morale: -10 });
   assert.ok(m0 - fd.g.morale < 10);
   const run = (s) => { E.applyEffects(s, { inflate: 1, risk: 100 }); const r0 = s.g.reputation; while (s.mon !== 12) E.stepMonth(s); return r0 - s.g.reputation; };
-  assert.ok(run(mk('principle')) < run(E.newGame({ name: 'x', origin: 'hired', seed: 'P' })));
+  // 감사 적발은 확률이라 여러 판을 합쳐 비교
+  const mkS = (type, i) => E.newGame({ name: 'x', origin: 'hired', seed: 'P' + i, advisor: type ? { type, name: 'x', age: 50, bio: '', phrase: '' } : null });
+  let a = 0, b = 0;
+  for (let i = 0; i < 20; i++) { a += run(mkS('principle', i)); b += run(mkS(null, i)); }
+  assert.ok(a < b, `원칙파 ${a} / 없음 ${b}`);
 });
 
 test('모든 파일 주소의 버전 번호가 같다 (캐시로 예전 파일과 섞이지 않게)', async () => {
@@ -304,4 +308,20 @@ test('업종별 환율 민감도: 반도체는 원화 약세, 소비재는 원�
   for (const s of [a, b]) s.macro = { econ: 0, cons: 0, fx: 1 }; // 원화 약세
   assert.ok(E.macroScore(a) > 0 && E.macroScore(b) < 0);
   assert.equal(E.economyView(a).fxFit, 'good'); assert.equal(E.economyView(b).fxFit, 'bad');
+});
+
+test('재무 위기가 이어지면 워크아웃(부도)으로 끝난다', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'WO-1' });
+  s.fin.borrowings += s.fin.equity * 5; s.fin.cash += s.fin.equity * 5; // 빚을 크게 늘림
+  s.fin.cash -= s.fin.equity * 5; s.fin.otherAssets += s.fin.equity * 5;
+  let warned = false;
+  for (let i = 0; i < 40 && !s.ended; i++) { E.stepMonth(s); if (s.pending.some((p) => p.title === '유동성 위기')) warned = true; s.pending = []; }
+  assert.ok(warned);
+  assert.equal(s.ended?.how, 'bankrupt');
+});
+
+test('화면 코드에서 호출하는 함수가 모두 정의돼 있다', async () => {
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
+  for (const fn of ['quietLine', 'advance', 'planMonth', 'frame', 'refreshNext', 'showSchedule', 'showStance', 'econHTML']) assert.ok(src.includes(`function ${fn}(`), fn);
 });
