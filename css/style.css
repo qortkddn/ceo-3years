@@ -286,3 +286,12 @@ p.warn { color: #92400e; font-size: 14px; }
 .mkt .num { margin-left: auto; }
 .legal .head { background: linear-gradient(135deg, #fff1f2, #fef3c7); }
 .scold { margin: 10px 0 4px; padding: 12px 14px; border-left: 4px solid #e11d48; background: #fff1f2; border-radius: 10px; font-weight: 800; color: #9f1239; word-break: keep-all; }
+
+/* 연임 가능성 */
+.fc { margin-top: 10px; padding: 10px 12px; border-radius: 14px; background: var(--soft, #f6f7fb); font-size: 14px; word-break: keep-all; }
+.fc b { font-size: 18px; }
+.fc.hi b { color: #059669; } .fc.mid b { color: #d97706; } .fc.lo b { color: #dc2626; }
+.fcbar { height: 6px; border-radius: 999px; background: #e5e7eb; margin: 6px 0 4px; overflow: hidden; position: relative; }
+.fcbar i { display: block; height: 100%; border-radius: 999px; transition: width .4s; }
+.fc.hi .fcbar i { background: #10b981; } .fc.mid .fcbar i { background: #f59e0b; } .fc.lo .fcbar i { background: #ef4444; }
+.fcwhy { font-size: 12px; }

@@ -100,7 +100,7 @@ export const ORIGINS = {
   owner: {
     name: '오너 일가', desc: '3세 경영인. 이사회는 내 편이지만 소액주주의 시선이 차갑다.',
     // TEMP: 시작 게이지(0~100)와 우호 지분(%)
-    gauges: { shareholder: 45, board: 75, morale: 50, reputation: 40 }, friendlyStake: 10,
+    gauges: { shareholder: 45, board: 75, morale: 50, reputation: 40 }, friendlyStake: 20,
   },
   hired: {
     name: '외부 영입', desc: '시장이 기대하는 전문경영인. 지분이 없어 대주주 눈 밖에 나면 끝.',

@@ -2,14 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221d';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221d';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221d';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221e';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221e';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221e';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, LEGAL, POLICIES, POLICY_PER_YEAR } from '../data/crisis.js?v=20261221d';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221d';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221d';
+import { CRASHES, LEGAL, POLICIES, POLICY_PER_YEAR } from '../data/crisis.js?v=20261221e';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221e';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221e';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -467,7 +467,8 @@ export function vote(s) {
   const absChg = s.cap / s.termStartCap - 1;
   const relChg = (s.cap / s.termStartCap) / ((s.mkt?.idx ?? 1) / (s.termStartIdx || 1)) - 1; // 시장 대비 성과
   const priceChg = absChg * 0.65 + relChg * 0.35; // 주주는 절대 주가를 주로 보되, 시장보다 잘했는지도 본다
-  let rate = -VOTE_OFFSET + 0.45 * s.g.shareholder / 100 + clamp(priceChg, -0.5, 0.5) * 0.6 + 0.15 * s.g.reputation / 100;
+  // 주가가 핵심: 그대로면 아슬아슬, +20% 이상이면 무난, -20%면 어려움 (TEMP)
+  let rate = VOTE_BASE + clamp(priceChg, -0.5, 0.6) * 0.8 + (s.g.shareholder - 50) / 100 * 0.4 + (s.g.reputation - 50) / 100 * 0.15;
   if (s.flags.lastOpinion && s.flags.lastOpinion !== '적정') rate -= 0.2;
   rate = clamp(rate, 0.05, 0.95);
   const yes = friendly + bigHolder * bigShare + rest * rate;
@@ -755,7 +756,7 @@ export function replaceAdvisor(s, cand, mode) {
 
 // ---------- 대표이사 일정 (TEMP: 효과 크기·확률은 게임 설정값) ----------
 export const GAUGE_REVERT = +(globalThis.process?.env?.GREV ?? 0.03); // 게이지가 매달 50으로 돌아가는 속도 (TEMP)
-export const VOTE_OFFSET = +(globalThis.process?.env?.VOFF ?? 0.39); // 연임 주총 난이도 (TEMP)
+export const VOTE_BASE = +(globalThis.process?.env?.VBASE ?? 0.32); // 연임 주총: 주가가 그대로일 때 소액주주 찬성률 (TEMP)
 export const SLOTS = 2;
 export const SCHED_POWER = +(globalThis.process?.env?.SCHP ?? 0.3);
 export const SCHEDULE = [
@@ -1090,4 +1091,15 @@ export function policyEvent(s, id) {
       { label: '시행한다', policy: id, board: p.big, borrow: p.borrow, sets: p.sets, effects, result: `${p.title}을(를) 시행했다.` },
       { label: '보류한다', effects: {}, result: '보류했다.', cancel: true },
     ] };
+}
+
+// ---------- 연임 가능성 (실시간 예측) ----------
+// 지금 주총을 연다면 몇 % 찬성인지 계산하고, 남은 기간의 불확실성을 감안해 확률로 바꾼다
+export function voteForecast(s) {
+  const v = vote(s);
+  const left = 36 - s.termMonth;
+  const sigma = 3 + Math.max(0, left) * 0.45;
+  const z = (v.yes - 50) / sigma;
+  const p = 1 / (1 + Math.exp(-1.7 * z)); // 정규분포 근사
+  return { p: clamp(p, 0.01, 0.99), yes: v.yes, priceChg: v.priceChg, left, audit: !!(s.flags.lastOpinion && s.flags.lastOpinion !== '적정') };
 }
