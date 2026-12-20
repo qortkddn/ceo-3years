@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221g';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221g';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221g';
+import * as E from './engine.js?v=20261221h';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221h';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221h';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -108,14 +108,14 @@ function renderInaug() {
     ['영업이익률', `${E.margin(S).toFixed(1)}%`, `업종 평균 ${ind.margin3y[2]}%`],
     ['부채비율', `${E.debtRatio(S).toFixed(0)}%`, `업종 평균 ${ind.debtRatio}%`],
     ['신용등급', RATINGS[S.rating].grade, `조달 금리 ${E.rateOf(S).toFixed(1)}%`],
-    ['시장점유율', `${S.share}%`, '업계 3위권'],
+    ['시장점유율', `${S.share.toFixed(1)}%`, S.share >= 20 ? '업계 1~2위권' : S.share >= 14 ? '업계 3위권' : '업계 중위권'],
     ['나이', `${S.age}세`, '70세가 되면 은퇴'],
     ['비서실장', `${T.icon} ${S.advisor.name}`, T.label],
   ];
   const brief = {
-    semi: '반도체 업황이 정점이다. 사상 최대 이익을 냈지만, 시장은 벌써 꺾일 때를 걱정한다.',
+    semi: '업황 사이클이 크다. 한 번의 증설 판단이 몇 년의 실적을 좌우한다.',
     auto: '전기차 전환기의 한가운데. 내연기관으로 번 돈으로 미래를 사야 한다.',
-    retail: '이익률은 3%가 안 되고 빚은 많다. 온라인 공세에 오프라인 매장이 흔들린다.',
+    retail: '이익률이 얇은 장사다. 온라인 공세에 오프라인 매장이 흔들린다.',
     it: '성장은 빠르지만 규제의 눈초리가 날카롭다. 개발자 몸값은 매년 오른다.',
     consumer: '브랜드가 생명이다. 원재료 가격과 여론 한 번에 실적이 출렁인다.',
   }[S.industry];
