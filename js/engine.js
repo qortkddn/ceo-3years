@@ -2,12 +2,12 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221a';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221a';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221a';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221b';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221b';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221b';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221a';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221b';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -59,11 +59,13 @@ export function newGame({ name, origin, seed, industry: chosen = 'random', advis
   const net = cap / per;
   const pretax = net / (1 - TAX_RATE);
   const interest = borrowings * (BASE_RATE + RATINGS[0].spread) / 100;
-  const revenue = (pretax + interest) / (ind.margin3y[2] / 100);
-
   const m = ind.margin3y;
   const base = (m[0] + m[1] + m[2]) / 3;
   const amp = (Math.max(...m) - Math.min(...m)) / 2;
+  // 시작 업황: 판마다 다르게 (호황 끝물에서 시작할 수도, 바닥에서 시작할 수도) — TEMP
+  const cycle0 = clamp((m[2] - base) * 0.3 + gauss(s) * amp * 0.45, -amp, amp);
+  const startMargin = Math.max(base * 0.5, base + cycle0);
+  const revenue = (pretax + interest) / (startMargin / 100);
 
   Object.assign(s, {
     name, origin, industry, company: COMPANY_NAMES[industry], advisor,
@@ -71,7 +73,7 @@ export function newGame({ name, origin, seed, industry: chosen = 'random', advis
     month: 0, term: 1, termMonth: 0,
     fin: { cash, otherAssets: assets - cash, borrowings, otherLiab: liab - borrowings, equity, inflated: 0 },
     marketSize: revenue / (TEMP.startShare / 100), share: TEMP.startShare,
-    marginBase: base, cycle: m[2] - base, amp, mods: [],
+    marginBase: base, cycle: startMargin - base, amp, mods: [],
     baseRate: BASE_RATE, rating: 0, stance: 0, stanceSince: -99,
     g: { ...ORIGINS[origin].gauges }, risk: 0,
     sentiment: 0, cap, startCap: cap, termStartCap: cap, bestRank: 99,
@@ -163,7 +165,7 @@ export function stepMonth(s) {
   s.nets.push(net); if (s.nets.length > 12) s.nets.shift();
 
   // 게이지는 천천히 50으로 돌아간다
-  for (const k of Object.keys(s.g)) s.g[k] = clamp(s.g[k] + (50 - s.g[k]) * 0.01, 0, 100);
+  for (const k of Object.keys(s.g)) s.g[k] = clamp(s.g[k] + (50 - s.g[k]) * GAUGE_REVERT, 0, 100);
   s.sentiment *= 0.85;
   s.risk *= 0.995;
 
@@ -187,6 +189,9 @@ export function stepMonth(s) {
   // 결산·감사 (12월)
   if (s.mon === 12) yearEnd(s);
 
+  // 재무 위기 → 워크아웃(부도) 경로
+  if (stepDistress(s)) return;
+
   // 자금 부족
   const minCash = assetsOf(s) * TEMP.minCashToAssets;
   if (s.fin.cash < minCash && !s.pending.some((p) => p.type === 'funding')) {
@@ -204,7 +209,10 @@ export function stepMonth(s) {
 function updateCap(s) {
   const per = VALUATION.per[s.industry] ?? VALUATION.per.default;
   const ttm = s.nets.reduce((a, b) => a + b, 0) * (12 / Math.max(1, s.nets.length));
-  const fair = ttm > 0 ? ttm * per : Math.max(0.5, s.fin.equity * VALUATION.pbr * 0.6);
+  // 시장은 업황 사이클을 어느 정도 걸러서 본다: 최근 1년 이익과 '평년 이익'을 섞어 평가 (TEMP: 반반)
+  const normal = annualRevenue(s) * s.marginBase / 100 * (1 - TAX_RATE);
+  const earn = ttm * 0.5 + normal * 0.5;
+  const fair = earn > 0 ? earn * per : Math.max(0.5, s.fin.equity * VALUATION.pbr * 0.6);
   const mood = 1 + (s.g.shareholder - 50) / 250 + (s.g.reputation - 50) / 500 + s.sentiment / 100 + (s.stance || 0) * 0.02; // 공격적이면 성장 프리미엄
   const target = Math.max(0.3, fair * mood);
   s.cap = Math.max(0.3, s.cap + (target - s.cap) * 0.25 + s.cap * gauss(s) * 0.025 * (1 + 0.25 * (s.stance || 0))); // 공격적일수록 주가가 크게 출렁인다
@@ -414,6 +422,9 @@ export function fundingOptions(s) {
     out.push({ id: 'cp', label: '기업어음(CP)', amt: amt * 0.6, rate: rateOf(s) - 0.2 });
   }
   if (s.fin.otherAssets > amt) out.push({ id: 'sell', label: '자산 매각', amt: amt * 0.8, rate: null });
+  // 재무 위기가 깊어지면 돈 빌릴 곳이 사라진다
+  const d = s.distress || 0;
+  if (d >= DISTRESS.noBond) return out.filter((o) => o.id !== 'bond' && (d < DISTRESS.noLoan || o.id === 'sell'));
   return out;
 }
 function borrowRaw(s, x) { s.fin.cash += x; s.fin.borrowings += x; }
@@ -439,13 +450,14 @@ export function vote(s) {
   const o = ORIGINS[s.origin];
   const friendly = o.friendlyStake;
   const bigHolder = s.origin === 'owner' ? 0 : 30;                 // TEMP: 대주주 지분
-  const bigYes = s.g.board >= 55;
+  const bigShare = s.origin === 'owner' ? 1 : clamp((s.g.board - 30) / 40, 0, 1); // 대주주는 이사회 분위기만큼 찬성 (TEMP)
+  const bigYes = bigShare >= 0.5;
   const rest = 100 - friendly - bigHolder;
   const priceChg = s.cap / s.termStartCap - 1;
-  let rate = 0.0 + 0.45 * s.g.shareholder / 100 + clamp(priceChg, -0.5, 0.5) * 0.6 + 0.15 * s.g.reputation / 100;
+  let rate = -VOTE_OFFSET + 0.45 * s.g.shareholder / 100 + clamp(priceChg, -0.5, 0.5) * 0.6 + 0.15 * s.g.reputation / 100;
   if (s.flags.lastOpinion && s.flags.lastOpinion !== '적정') rate -= 0.2;
   rate = clamp(rate, 0.05, 0.95);
-  const yes = friendly + (bigYes ? bigHolder : 0) + rest * rate;
+  const yes = friendly + bigHolder * bigShare + rest * rate;
   const pass = yes > 50;
   return { yes, pass, bigYes, priceChg, friendly, bigHolder, rate };
 }
@@ -727,7 +739,10 @@ export function replaceAdvisor(s, cand, mode) {
 }
 
 // ---------- 대표이사 일정 (TEMP: 효과 크기·확률은 게임 설정값) ----------
+export const GAUGE_REVERT = +(globalThis.process?.env?.GREV ?? 0.03); // 게이지가 매달 50으로 돌아가는 속도 (TEMP)
+export const VOTE_OFFSET = +(globalThis.process?.env?.VOFF ?? 0.22); // 연임 주총 난이도 (TEMP)
 export const SLOTS = 2;
+export const SCHED_POWER = +(globalThis.process?.env?.SCHP ?? 0.3);
 export const SCHEDULE = [
   { key: 'field', icon: '🏭', title: '현장 방문', cost: 1, desc: '공장·매장을 돌며 직원들을 만납니다.' },
   { key: 'analyst', icon: '📊', title: '애널리스트 간담회', cost: 1, desc: '증권사 애널리스트들에게 회사 전망을 설명합니다.',
@@ -756,7 +771,7 @@ export function scheduleOptions(s) {
 export function doSchedule(s, key, choice) {
   const x = SCHEDULE.find((y) => y.key === key);
   if (!x || (s.slots ?? SLOTS) < x.cost) return null;
-  const n = recentUses(s, key), k = 1 / (1 + 0.6 * n); // 자주 하면 효과가 줄어든다
+  const n = recentUses(s, key), k = SCHED_POWER / (1 + 0.6 * n); // 자주 하면 효과가 줄어든다 (SCHED_POWER: 일정 효과 전체 크기, TEMP)
   s.slots = (s.slots ?? SLOTS) - x.cost;
   (s.schedLog = s.schedLog || []).push({ k: key, m: s.month });
   s.schedLog = s.schedLog.filter((y) => s.month - y.m < 12);
@@ -769,8 +784,8 @@ export function doSchedule(s, key, choice) {
       else text = '직원들과 점심을 함께하며 현장 이야기를 들었다.';
       break;
     case 'analyst':
-      if (choice === 'low') { s.q.exp = (s.q.exp || 0) * 0.96; applyEffects(s, { shareholder: 1.5 * k }); text = '"올해는 쉽지 않습니다." 시장 기대치가 낮아졌다.'; extra.push({ label: '분기 기대치', up: false, v: '하향', note: '서프라이즈 확률 ↑' }); }
-      else { s.q.exp = (s.q.exp || 0) * 1.04; applyEffects(s, { shareholder: 3 * k, sentiment: 1.5 * k }); text = '"실적은 계속 좋아질 겁니다." 목표주가 상향 리포트가 나왔다.'; extra.push({ label: '분기 기대치', up: true, v: '상향', note: '못 맞추면 쇼크' }); }
+      if (choice === 'low') { s.q.exp = (s.q.exp || 0) * (1 - 0.03 * k / SCHED_POWER); applyEffects(s, { shareholder: 1.5 * k }); text = '"올해는 쉽지 않습니다." 시장 기대치가 낮아졌다.'; extra.push({ label: '분기 기대치', up: false, v: '하향', note: '서프라이즈 확률 ↑' }); }
+      else { s.q.exp = (s.q.exp || 0) * (1 + 0.03 * k / SCHED_POWER); applyEffects(s, { shareholder: 3 * k, sentiment: 1.5 * k }); text = '"실적은 계속 좋아질 겁니다." 목표주가 상향 리포트가 나왔다.'; extra.push({ label: '분기 기대치', up: true, v: '상향', note: '못 맞추면 쇼크' }); }
       break;
     case 'director': {
       const ns = s.board.map((d, i) => [d, i]).filter(([d]) => d.stance === 'N');
@@ -872,6 +887,7 @@ export function stancePP(s) {
   return pp;
 }
 function stepStance(s) {
+  if (perk(s).growthDrag) s.share = clamp(s.share - perk(s).growthDrag, 1, 60); // 원칙파의 함정: 성장 기회를 놓친다
   const st = s.stance || 0;
   if (!st) return;
   const env = envScore(s);
@@ -910,4 +926,44 @@ export function economyView(s) {
     cons, consFit: cons === '보통' ? 'flat' : good(m.cons * k.cons),
     note: k.note, env: envScore(s),
   };
+}
+
+// ---------- 재무 위기 (TEMP: 기준은 게임 설정값) ----------
+// 위험 신호: 부채비율이 업종 평균의 3배 이상이면서 200% 초과 / 최근 1년 적자이면서 이자도 못 버는 상태 / 현금이 마이너스
+// 신호가 이어지면 위기 단계가 오르고, 끝까지 가면 채권단 공동관리(워크아웃) = 부도 엔딩
+export const DISTRESS = { warn: 4, noBond: 4, noLoan: 8, workout: 12 };
+export function distressSignals(s) {
+  const out = [];
+  const dr = debtRatio(s);
+  if (dr > ind(s).debtRatio * 3 && dr > 200) out.push('부채비율 과다');
+  const ttmNet = s.nets.reduce((a, b) => a + b, 0);
+  const rate = rateOf(s) ?? (s.baseRate + 12);
+  const ttmInt = s.fin.borrowings * rate / 100;
+  const ttmOp = ttmNet / (1 - TAX_RATE) + ttmInt;
+  if (s.nets.length >= 6 && ttmNet < 0 && ttmOp < ttmInt) out.push('이자도 못 버는 적자');
+  if (s.fin.cash < 0) out.push('현금 고갈');
+  return out;
+}
+function stepDistress(s) {
+  const sig = distressSignals(s);
+  const before = s.distress || 0;
+  s.distress = sig.length ? before + sig.length : Math.max(0, before - 1);
+  const d = s.distress;
+  if (before < DISTRESS.warn && d >= DISTRESS.warn) {
+    s.rating = Math.min(RATINGS.length - 1, s.rating + 1);
+    applyEffects(s, { sentiment: -8, shareholder: -6 });
+    const text = `채권단이 경고를 보냈다(${sig.join(' · ')}). 신용등급이 내려가고 회사채 발행이 막혔다.`;
+    s.pending.push({ type: 'news', title: '유동성 위기', text }); addLog(s, text, true);
+  }
+  if (before < DISTRESS.noLoan && d >= DISTRESS.noLoan) {
+    applyEffects(s, { sentiment: -10, board: -10 });
+    const text = '은행들이 추가 대출을 거부했다. 자산을 팔아 버티는 수밖에 없다. 이대로면 워크아웃이다.';
+    s.pending.push({ type: 'news', title: '워크아웃 임박', text }); addLog(s, text, true);
+  }
+  if (d >= DISTRESS.workout) {
+    addLog(s, '채권단 공동관리(워크아웃)에 들어갔다. 대표이사는 물러났다.', true);
+    endGame(s, 'bankrupt');
+    return true;
+  }
+  return false;
 }

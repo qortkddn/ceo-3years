@@ -268,3 +268,5 @@ table.fs th:nth-child(3), table.fs td:nth-child(3) { font-size: 13px; }
 .stance button.sug:not(.on)::after { content: ''; position: absolute; top: 4px; right: 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
 .stance button:disabled { opacity: .35; cursor: default; }
 p.warn { color: #92400e; font-size: 14px; }
+.distress { position: relative; overflow: hidden; margin-top: 8px; padding: 8px 12px; border-radius: 12px; background: #fff1f2; color: #be123c; font-size: 13px; font-weight: 700; word-break: keep-all; }
+.distress i { position: absolute; left: 0; bottom: 0; height: 3px; background: #e11d48; }

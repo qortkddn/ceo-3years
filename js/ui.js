@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221a';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221a';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221a';
+import * as E from './engine.js?v=20261221b';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221b';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221b';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -174,6 +174,7 @@ function dashHTML() {
     <div class="between" style="margin-top:6px"><span class="price money">${E.priceOf(S).toLocaleString('ko-KR')}원</span>
       <span class="${chg >= 0 ? 'up' : 'down'} num">${chg >= 0 ? '▲' : '▼'} ${(Math.abs(chg) * 100).toFixed(1)}% <span class="muted">임기 시작 대비</span></span></div>
     <div class="muted">시가총액 ${money(S.cap)} · <b class="num">${E.rankLabel(S)}</b> · ${esc(S.name)} 대표 ${S.age}세</div>
+    ${(S.distress || 0) > 0 ? `<div class="distress">⚠️ 재무 위기 ${Math.min(S.distress, E.DISTRESS.workout)}/${E.DISTRESS.workout} · ${E.distressSignals(S).join(' · ') || '회복 중'}<i style="width:${Math.min(100, S.distress / E.DISTRESS.workout * 100)}%"></i></div>` : ''}
     ${spark(S.caps)}
     <div class="month"><i id="mbar" style="width:${Math.min(100, clock.t / MONTH_MS[clock.speed] * 100)}%"></i></div>
   </div>
@@ -375,6 +376,10 @@ function advance() {
   save();
   if (S.pending.length) { pause(); return nextPending(); }
   if (!clock.userPaused) startClock();
+}
+function quietLine() {
+  const lines = ['특별한 안건 없이 한 달이 지났다.', '각 사업부가 계획대로 움직였다.', '조용한 한 달이었다.', '실적 점검 회의가 무난히 끝났다.'];
+  return lines[(S.month * 7) % lines.length];
 }
 function nextHTML() {
   const left = S.slots ?? E.SLOTS;
