@@ -2,14 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221j';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221j';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221j';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221l';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221l';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221l';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221j';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221j';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221j';
+import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221l';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221l';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221l';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -296,7 +296,7 @@ function yearEnd(s) {
   let opinion = '적정', restated = 0;
   const p = clamp(s.risk / 100, 0, 0.9);
   if (s.fin.inflated > 0 && rand(s) < p) {
-    restated = s.fin.inflated;
+    restated = s.fin.inflated; s.flags.restated = (s.flags.restated || 0) + 1;
     s.fin.otherAssets -= restated; s.fin.equity -= restated; s.y.op -= restated; s.y.net -= restated;
     opinion = s.risk >= 80 ? '부적정' : s.risk >= 40 ? '한정' : '적정';
     s.fin.inflated = 0;
@@ -409,6 +409,7 @@ export function choose(s, ev, choice) {
   applyEffects(s, choice.effects, ev.title);
   if (choice.sets) s.flags[choice.sets] = true;
   if (choice.policy) s.policyLog.push({ id: choice.policy, year: s.year, month: s.month });
+  trackChoice(s, choice);
   addLog(s, `「${ev.title}」 — ${choice.label}.`, ev.kind === 'big' || ev.kind === 'politics');
   const pending = (choice.effects.later || []).map((l) => ({ after: l.after, chance: l.chance }));
   return { deltas: diff(b, snap(s)), pending };
@@ -469,6 +470,7 @@ export function fund(s, id) {
 
 // ---------- 주주환원 ----------
 export function shareholderReturn(s, kind) {
+  const P = prof(s); P.returns++; if (kind === 'divUp' || kind === 'buyback') P.holder += 1; else if (kind === 'none') P.holder -= 1;
   const ttm = Math.max(0, s.nets.reduce((a, b) => a + b, 0));
   if (kind === 'div') { const x = ttm * 0.25 / 4; s.fin.cash -= x; s.fin.equity -= x; s.g.shareholder = clamp(s.g.shareholder + 2, 0, 100); }
   if (kind === 'divUp') { const x = ttm * 0.45 / 4; s.fin.cash -= x; s.fin.equity -= x; s.g.shareholder = clamp(s.g.shareholder + 5, 0, 100); s.sentiment += 2; }
@@ -488,7 +490,8 @@ export function vote(s) {
   const relChg = (s.cap / s.termStartCap) / ((s.mkt?.idx ?? 1) / (s.termStartIdx || 1)) - 1; // 시장 대비 성과
   const priceChg = absChg * 0.65 + relChg * 0.35; // 주주는 절대 주가를 주로 보되, 시장보다 잘했는지도 본다
   // 주가가 핵심: 그대로면 아슬아슬, +20% 이상이면 무난, -20%면 어려움 (TEMP)
-  let rate = VOTE_BASE + clamp(priceChg, -0.5, 0.6) * 0.8 + (s.g.shareholder - 50) / 100 * 0.4 + (s.g.reputation - 50) / 100 * 0.15;
+  // 연임을 거듭할수록 주주 눈높이가 올라간다: 3기 도전부터 매번 기준 상향 (TEMP)
+  let rate = VOTE_BASE - Math.max(0, s.term - 1) * TERM_HARDER + clamp(priceChg, -0.5, 0.6) * 0.8 + (s.g.shareholder - 50) / 100 * 0.4 + (s.g.reputation - 50) / 100 * 0.15;
   if (s.flags.lastOpinion && s.flags.lastOpinion !== '적정') rate -= 0.2;
   rate = clamp(rate, 0.05, 0.95);
   const yes = friendly + bigHolder * bigShare + rest * rate;
@@ -525,6 +528,11 @@ function titleOf(s, how) {
   if (r <= 10) return '10대 기업을 만든 CEO';
   if (s.industry === 'retail' && r < RANK_LIMIT) return '유통 공룡의 탄생';
   if (s.origin === 'insider' && s.term >= 2) return '샐러리맨 신화';
+  if (how === 'retire') {
+    const perf = s.cap / s.termStartCap - 1; // 마지막 임기 동안의 주가
+    if (perf < -0.15) return '등 떠밀리듯 물러난 CEO';
+    if (perf < 0.05) return '조용히 물러난 CEO';
+  }
   return how === 'age' ? '끝까지 자리를 지킨 CEO' : '박수 받으며 떠난 CEO';
 }
 function storyOf(s, how) {
@@ -776,6 +784,7 @@ export function replaceAdvisor(s, cand, mode) {
 
 // ---------- 대표이사 일정 (TEMP: 효과 크기·확률은 게임 설정값) ----------
 export const GAUGE_REVERT = +(globalThis.process?.env?.GREV ?? 0.03); // 게이지가 매달 50으로 돌아가는 속도 (TEMP)
+export const TERM_HARDER = 0.07;
 export const VOTE_BASE = +(globalThis.process?.env?.VBASE ?? 0.32); // 연임 주총: 주가가 그대로일 때 소액주주 찬성률 (TEMP)
 export const SLOTS = 2;
 export const SCHED_POWER = +(globalThis.process?.env?.SCHP ?? 0.3);
@@ -929,6 +938,7 @@ export function stancePP(s) {
   return pp;
 }
 function stepStance(s) {
+  prof(s).stance += s.stance || 0; prof(s).months++;
   if (perk(s).growthDrag) s.share = clamp(s.share - perk(s).growthDrag, 1, 60); // 원칙파의 함정: 성장 기회를 놓친다
   const st = s.stance || 0;
   if (!st) return;
@@ -1074,6 +1084,7 @@ export function legalCard(s, stage) {
 }
 export function legalChoose(s, stage, idx) {
   const c = s.case; if (!c) return null;
+  if (stage === 'allegation') prof(s).cases++;
   const b = snap(s);
   const L = LEGAL[stage];
   let text = '', ended = null;
@@ -1138,7 +1149,7 @@ export function voteForecast(s) {
   const sigma = 3 + Math.max(0, left) * 0.45;
   const z = (v.yes - 50) / sigma;
   const p = 1 / (1 + Math.exp(-1.7 * z)); // 정규분포 근사
-  return { p: clamp(p, 0.01, 0.99), yes: v.yes, priceChg: v.priceChg, left, audit: !!(s.flags.lastOpinion && s.flags.lastOpinion !== '적정') };
+  return { p: clamp(p, 0.01, 0.99), yes: v.yes, priceChg: v.priceChg, left, next: s.term + 1, harder: s.term >= 2, audit: !!(s.flags.lastOpinion && s.flags.lastOpinion !== '적정') };
 }
 
 // ---------- 수시 뉴스 ----------
@@ -1198,4 +1209,48 @@ function stepMilestones(s) {
     s.pending.push({ type: 'flash', tone: 'milestone', title: m.title, text: m.text, deltas: diff(b, snap(s)) });
     addLog(s, `🏆 ${m.title}`, true);
   }
+}
+
+// ---------- 나는 어떤 CEO였나 ----------
+function prof(s) { return (s.prof = s.prof || { n: 0, agg: 0, holder: 0, staff: 0, clean: 0, stance: 0, months: 0, returns: 0, cases: 0 }); }
+function trackChoice(s, c) {
+  if (c.cancel) return;
+  const f = features(c), P = prof(s), e = c.effects || {};
+  P.n++;
+  if (f.share > 0.5 || c.borrow || (e.asset || 0) >= 2) P.agg += 1; else if (f.cash > 0 || f.margin > 0) P.agg -= 0.5;
+  if (f.shareholder > 1 || e.buyback) P.holder += 1; else if (f.shareholder < -1) P.holder -= 1;
+  if (f.morale > 1) P.staff += 1; else if (f.morale < -1) P.staff -= 1;
+  if (f.risk > 0 || f.inflate > 0) P.clean -= 1.5; else if (f.risk < 0 || f.reputation > 2) P.clean += 0.5;
+}
+export function ceoProfile(s) {
+  const P = prof(s);
+  const n = Math.max(4, P.n);
+  const to100 = (x) => Math.round(clamp(50 + x * 50, 0, 100));
+  const stanceAvg = P.months ? P.stance / P.months : 0;
+  const perf = s.cap / s.startCap - 1;
+  const axes = {
+    공격성: to100(P.agg / n * 2.2 + stanceAvg * 0.25),
+    주주친화: to100(P.holder / Math.max(4, n * 0.6 + P.returns * 0.4)),
+    직원친화: to100(P.staff / n * 2.5 + (s.g.morale - 50) / 100),
+    준법성: to100(P.clean / n * 2.5 - P.cases * 0.15 - (s.flags.restated ? 0.3 : 0)),
+    성과: to100(clamp(perf, -0.8, 1.5) / 1.2),
+  };
+  const T = [
+    [axes.준법성 < 35, '회계 마술사', '숫자를 만드는 데 탁월했다. 다만 그 숫자들은 감사인과 검찰의 관심도 함께 끌었다.', '실적 관리', '투명성'],
+    [axes.공격성 >= 60 && axes.성과 >= 58, '정복자형 CEO', '과감하게 베팅했고, 시장은 그 베팅에 보상했다. 회사를 한 체급 위로 올려놓았다.', '과감한 실행력', '리스크 관리'],
+    [axes.공격성 >= 60, '도박사형 CEO', '크게 걸었지만 판이 늘 따라 주지는 않았다. 성장의 꿈은 컸고, 청구서도 컸다.', '도전 정신', '타이밍'],
+    [axes.주주친화 >= 60, '주주가치 수호자', '배당과 소각으로 주주에게 돌려주는 데 진심이었다. 주주총회가 가장 편한 CEO.', '주주 소통', '장기 투자'],
+    [axes.직원친화 >= 60, '사람 중심 리더', '현장과 직원을 먼저 챙겼다. 회사 안에서는 존경받았지만, 시장은 가끔 답답해했다.', '조직 장악력', '비용 통제'],
+    [axes.공격성 < 44 && axes.성과 >= 55, '안정 운영의 달인', '무리하지 않고도 꾸준히 성과를 냈다. 화려하진 않아도 믿음직한 CEO.', '꾸준함', '성장 동력'],
+    [axes.공격성 < 44, '현상 유지형 관리자', '큰 사고는 없었지만 큰 도약도 없었다. 회사는 그가 온 날과 크게 다르지 않았다.', '안정감', '변화 추진'],
+    [true, '균형 잡힌 실용주의자', '공격과 수비, 주주와 직원 사이에서 그때그때 균형을 잡았다.', '상황 판단', '뚜렷한 색깔'],
+  ].find((x) => x[0]);
+  return {
+    type: T[1], desc: T[2], strength: T[3], weakness: T[4], axes,
+    facts: [
+      ['결재한 안건', `${P.n}건`], ['주가 변화', `${perf >= 0 ? '+' : ''}${(perf * 100).toFixed(0)}%`],
+      ['점유율', `${(s.share).toFixed(1)}%`], ['경영활동', `${s.policyLog.length}회`],
+      ['수사 받은 횟수', `${P.cases}회`], ['경영 성과', `${(s.miles || []).length}개`],
+    ],
+  };
 }

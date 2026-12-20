@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221j';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221j';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221j';
+import * as E from './engine.js?v=20261221l';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221l';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221l';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -289,6 +289,7 @@ function forecastHTML() {
   const prev = S._lastP ?? pct; S._lastP = pct;
   const arrow = pct > prev ? '<span class="up">▲</span>' : pct < prev ? '<span class="down">▼</span>' : '';
   const why = [`주가 ${f.priceChg >= 0 ? '+' : ''}${(f.priceChg * 100).toFixed(0)}%`, `찬성 예상 ${f.yes.toFixed(0)}%`];
+  if (f.harder) why.unshift(`${f.next}기 도전 · 주주 눈높이 상향`);
   if (f.audit) why.push('감사의견 감점');
   return `<div class="fc ${cls}"><div class="between"><span>연임 가능성 <span class="muted">· 주총까지 ${f.left}개월</span></span><b class="num">${pct}% ${arrow}</b></div>
     <div class="fcbar"><i style="width:${pct}%"></i></div><div class="muted fcwhy">${why.join(' · ')} · 과반(50%)이면 연임</div></div>`;
@@ -748,6 +749,11 @@ function renderEnd() {
   app.innerHTML = `
   <section class="hero fade"><span class="badge">퇴임</span><h1 style="font-size:32px">${esc(e.title)}</h1>
     <p>${esc(S.name)} · ${esc(S.company)} · ${S.term}기 · ${S.age}세</p></section>
+  ${(() => { const P = E.ceoProfile(S); return `<div class="card fade ceotype"><div class="label">나는 어떤 CEO였나</div>
+    <h2 class="tname">${esc(P.type)}</h2><p style="margin:6px 0 12px">${esc(P.desc)}</p>
+    <div class="sw"><span class="up">강점 · ${esc(P.strength)}</span><span class="down">약점 · ${esc(P.weakness)}</span></div>
+    ${Object.entries(P.axes).map(([k, v]) => `<div class="axis"><span>${k}</span><div class="ab"><i style="width:${v}%"></i></div><b class="num">${v}</b></div>`).join('')}
+    <div class="facts">${P.facts.map(([k, v]) => `<div><span class="muted">${k}</span><b class="num">${v}</b></div>`).join('')}</div></div>`; })()}
   <div class="card fade story"><div class="label">CEO 일대기</div><div style="margin-top:8px">${e.story.map((t) => `<p>${esc(t)}</p>`).join('')}</div></div>
   <div class="card fade stats">
     <div class="stat"><div class="label">최고 순위</div><div class="v num">${e.bestRank >= RANK_LIMIT ? '순위권 밖' : e.bestRank + '위'}</div></div>
