@@ -135,3 +135,32 @@ test('모든 파일 주소의 버전 번호가 같다 (캐시로 예전 파일�
   assert.ok(all.length >= 8, `버전 붙은 주소 ${all.length}개`);
   assert.equal(new Set(all).size, 1);
 });
+
+test('비용 지출은 그 분기 영업이익을 깎는다 (리콜·퇴직금 등)', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'EXP-1', industry: 'auto' });
+  const op0 = s.q.op, y0 = s.y.op;
+  E.applyEffects(s, { cash: -1 });
+  assert.ok(s.q.op < op0 && s.y.op < y0);
+  assert.ok(Math.abs(E.assetsOf(s) - E.liabOf(s) - s.fin.equity) < 1e-9);
+});
+
+test('몇 달 뒤 효과가 나오면 결과 카드(출처·변화량)가 생긴다', async () => {
+  const { EVENTS } = await import('../data/events.js');
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'OUT-1', industry: 'retail' });
+  const ev = EVENTS.find((e) => e.id === 'E9');
+  const r = E.choose(s, ev, ev.choices[0]);            // 물류센터 투자 → 12개월 뒤 점유율 회복
+  assert.equal(r.pending[0].after, 12);
+  let out = null;
+  for (let i = 0; i < 12 && !out; i++) { E.stepMonth(s); out = s.pending.find((p) => p.type === 'outcome'); s.pending = []; }
+  assert.ok(out, '12개월 안에 결과 카드');
+  assert.equal(out.from, ev.title);
+  assert.ok(out.deltas.some((d) => d.k === 'rev' && d.up));
+});
+
+test('결재하면 주가가 그 자리에서 움직인다', async () => {
+  const { EVENTS } = await import('../data/events.js');
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'NOW-1' });
+  const ev = EVENTS.find((e) => e.id === 'B6');
+  const r = E.choose(s, ev, ev.choices[1]);            // 자사주 매입 → 주가 반등
+  assert.ok(r.deltas.find((d) => d.k === 'price').up);
+});

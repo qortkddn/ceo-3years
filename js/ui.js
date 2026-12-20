@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261220b';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220b';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220b';
+import * as E from './engine.js?v=20261220d';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220d';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220d';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -201,11 +201,33 @@ function bindDash() {
   };
 }
 function renderPlay() {
-  app.innerHTML = `<div id="dash">${dashHTML()}</div><div id="stage"></div><div id="feed" class="card feed"></div>`;
+  app.innerHTML = `<div id="dash">${dashHTML()}</div><div id="feed" class="card feed"></div>
+    <div id="sheet" class="sheet" hidden><div class="backdrop"></div><div class="panel" id="stage" role="dialog" aria-modal="true"></div></div>`;
   bindDash();
 }
 function refreshDash() { const d = document.getElementById('dash'); if (!d) return; d.innerHTML = dashHTML(); bindDash(); }
-const stage = (html) => { const el = document.getElementById('stage'); el.innerHTML = html; if (html) el.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
+function stage(html) {
+  const sh = document.getElementById('sheet'), el = document.getElementById('stage');
+  if (!sh) return;
+  if (!html) { sh.classList.remove('open'); setTimeout(() => { if (!sh.classList.contains('open')) sh.hidden = true; }, 250); el.innerHTML = ''; return; }
+  el.innerHTML = html;
+  sh.hidden = false; el.scrollTop = 0;
+  requestAnimationFrame(() => sh.classList.add('open'));
+}
+// 결재 결과: 무엇이 얼마나 바뀌었는지
+function deltasHTML(ds, pending = []) {
+  const rows = ds.map((d) => `<li class="${d.up ? 'up' : 'down'}"><span>${d.label}</span><b class="num">${d.up ? '▲' : '▼'} ${esc(d.v)}</b>${d.note ? `<em>${esc(d.note)}</em>` : ''}</li>`).join('');
+  const later = pending.map((p) => `<li class="later"><span>⏳ 약 ${p.after}개월 뒤</span><b>${p.chance != null && p.chance < 1 ? '결과는 그때 가 봐야 압니다' : '결과가 나옵니다'}</b></li>`).join('');
+  if (!rows && !later) return '<p class="muted" style="margin:8px 0 0">당장 눈에 띄는 변화는 없습니다.</p>';
+  return `<ul class="deltas">${rows}${later}</ul>`;
+}
+function countUp(id, from, to) {
+  const el = document.getElementById(id); if (!el) return;
+  const t0 = performance.now(), dur = 900;
+  const f = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3);
+    el.textContent = Math.round(from + (to - from) * e).toLocaleString('ko-KR') + '원'; if (k < 1) requestAnimationFrame(f); };
+  requestAnimationFrame(f);
+}
 function feed(text) {
   const f = document.getElementById('feed'); if (!f) return;
   const line = document.createElement('div');
@@ -261,7 +283,7 @@ function nextPending() {
   if (S.ended) { save(); return renderEnd(); }
   const p = S.pending.shift();
   if (!p) return resume();
-  ({ news: (n) => { feed(n.text); nextPending(); }, quarter: showQuarter, return: showReturn, yearEnd: showYearEnd, funding: showFunding, vote: showVote })[p.type](p);
+  ({ news: (n) => { feed(n.text); nextPending(); }, outcome: showOutcome, quarter: showQuarter, return: showReturn, yearEnd: showYearEnd, funding: showFunding, vote: showVote })[p.type](p);
 }
 const cont = (label = '계속') => `<button class="btn" id="cont" style="margin-top:14px">${label}</button>`;
 const bindCont = (fn = nextPending) => { document.getElementById('cont').onclick = () => { refreshDash(); fn(); }; };
@@ -272,17 +294,32 @@ function adviceBox(text) {
 }
 
 function showQuarter({ q, review }) {
-  const s = q.surprise;
-  const tag = s > 5 ? ['상회', 'up'] : s < -5 ? ['하회', 'down'] : ['부합', ''];
-  stage(`<div class="card fade"><div class="label">분기보고서 공시</div>
-    <h2 style="margin:6px 0 12px">${q.year}년 ${q.quarter}분기 실적</h2>
-    <div class="between"><span>매출</span>${money(q.rev)}</div>
-    <div class="between"><span>영업이익</span><b>${money(q.op)}</b></div>
+  const sp = q.surprise;
+  const big = sp >= 10 ? ['🎉 어닝 서프라이즈', 'up', '실적이 시장 기대를 크게 넘었습니다. 매수세가 몰립니다.']
+    : sp <= -10 ? ['😱 어닝 쇼크', 'down', '실적이 기대에 한참 못 미쳤습니다. 매도 물량이 쏟아집니다.']
+    : sp > 3 ? ['기대치 상회', 'up', '시장이 무난하게 받아들입니다.'] : sp < -3 ? ['기대치 하회', 'down', '시장이 실망한 기색입니다.'] : ['기대치 부합', '', '예상한 만큼 나왔습니다.'];
+  const dp = (q.priceAfter / q.priceBefore - 1) * 100;
+  stage(`<div class="card agenda fade ${Math.abs(sp) >= 10 ? 'drama ' + big[1] : ''}"><div class="head"><div class="no">분기보고서 공시</div><h2>${q.year}년 ${q.quarter}분기 실적</h2></div>
+    <div class="headline ${big[1]}">${big[0]}</div>
+    <div class="between" style="margin-top:10px"><span>영업이익</span><b>${money(q.op)}</b></div>
+    ${q.oneOff < 0 ? `<div class="between"><span class="muted">일회성 비용 제외</span><span class="muted">${money(q.op - q.oneOff)} (일회성 ${E.fmt(-q.oneOff)})</span></div>` : ''}
     <div class="between"><span class="muted">시장 기대치</span><span class="muted">${money(q.expect)}</span></div>
-    <p class="${tag[1]}" style="font-weight:800;margin:12px 0 0">기대치 ${tag[0]} (${s >= 0 ? '+' : ''}${s.toFixed(1)}%)</p>
+    <div class="between"><span class="muted">기대 대비</span><b class="num ${sp >= 0 ? 'up' : 'down'}">${sp >= 0 ? '+' : ''}${sp.toFixed(1)}%</b></div>
+    <div class="between"><span class="muted">매출</span><span class="muted">${money(q.rev)}</span></div>
+    <div class="pricebox ${dp >= 0 ? 'up' : 'down'}"><span class="label">주가</span><b class="money" id="qp">${q.priceBefore.toLocaleString('ko-KR')}원</b><span class="num">${Math.abs(dp) < 0.05 ? '변동 없음' : (dp >= 0 ? '▲ ' : '▼ ') + Math.abs(dp).toFixed(1) + '%'}</span></div>
+    <p class="muted" style="margin:8px 0 0">${big[2]}</p>
     ${review ? '<p class="result">감사인 검토 의견: "일부 회계 처리에 대해 추가 확인이 필요합니다." 연말 감사가 깐깐해질 것 같다.</p>' : ''}
     ${cont()}</div>`);
-  feed(`${q.quarter}분기 영업이익 ${E.fmt(q.op)} — 기대치 ${tag[0]}`);
+  setTimeout(() => countUp('qp', q.priceBefore, q.priceAfter), 250);
+  feed(`${q.quarter}분기 영업이익 ${E.fmt(q.op)} — ${big[0].replace(/^\S+ /, '')}, 주가 ${dp >= 0 ? '+' : ''}${dp.toFixed(1)}%`);
+  bindCont();
+}
+
+function showOutcome(p) {
+  stage(`<div class="card agenda fade ${p.fail ? 'shock' : ''}"><div class="head"><div class="no">${p.after}개월 전 결재의 결과</div><h2>${esc(p.from || '지난 결정')}</h2></div>
+    <p style="margin:0"><b>${esc(p.text)}</b></p>
+    <div class="result">${deltasHTML(p.deltas)}</div>${cont()}</div>`);
+  feed(p.text);
   bindCont();
 }
 
@@ -319,7 +356,8 @@ function showYearEnd(p) {
     <h2 style="margin:6px 0 12px">재무제표</h2>${fsTable(p.fs, p.prev)}
     ${p.restated ? `<div class="result"><b>감사인 수정 사항</b><br>회계 처리가 적발돼 이익과 자산을 ${money(p.restated)} 줄였습니다.
       <table class="fs" style="margin-top:8px"><tr><th></th><th>수정 전</th><th>수정 후</th></tr>
-      <tr><td>자본 총계</td><td class="r">${E.fmt(p.fsBefore.bs.equity)}</td><td class="r">${E.fmt(p.fs.bs.equity)}</td></tr></table></div>` : ''}
+      <tr><td>자본 총계</td><td class="r">${E.fmt(p.fsBefore.bs.equity)}</td><td class="r">${E.fmt(p.fs.bs.equity)}</td></tr></table>
+      <div class="pricebox down"><span class="label">주가</span><b class="money">${p.priceAfter.toLocaleString('ko-KR')}원</b><span class="num">▼ ${((1 - p.priceAfter / p.priceBefore) * 100).toFixed(1)}%</span></div></div>` : ''}
     <div class="between" style="margin-top:14px"><span class="label">감사의견</span><span class="opinion ${bad ? 'bad' : ''}">${p.opinion}</span></div>
     ${cont()}</div>`);
   feed(`${p.year}년 감사의견: ${p.opinion}`);
@@ -364,7 +402,7 @@ function showEvent() {
   if (!ev) return resume();
   if (ev.shock) {
     feed(`[속보] ${ev.title}`);
-    stage(`<div class="card agenda fade shock"><div class="head"><div class="no">긴급 속보</div><h2>${esc(ev.title)}</h2></div><p style="margin:0">${esc(ev.text)}</p>${cont()}</div>`);
+    stage(`<div class="card agenda fade shock"><div class="head"><div class="no">긴급 속보</div><h2>${esc(ev.title)}</h2></div><p style="margin:0">${esc(ev.text)}</p><div class="result">${deltasHTML(ev.deltas)}</div>${cont()}</div>`);
     return bindCont(resume);
   }
   agendaNo++;
@@ -377,14 +415,15 @@ function showEvent() {
     <div class="stamp">결재</div><div id="res"></div></div>`);
   document.querySelectorAll('.opt').forEach((b) => b.onclick = () => {
     const c = cs[+b.dataset.i];
-    E.choose(S, ev, c);
+    const out = E.choose(S, ev, c);
     document.querySelectorAll('.opt').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
     b.classList.add('chosen');
     document.querySelector('.stamp').classList.add('on');
     feed(`「${ev.title}」 ${c.label}`);
     refreshDash(); save();
     setTimeout(() => {
-      document.getElementById('res').innerHTML = `<div class="result fade">${esc(c.result)}</div>${cont('계속 ▶')}`;
+      document.getElementById('res').innerHTML = `<div class="result fade"><b>${esc(c.result)}</b>${deltasHTML(out.deltas, out.pending)}</div>${cont('계속 ▶')}`;
+      document.getElementById('res').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
       document.getElementById('cont').onclick = resume;
     }, 350);
   });
