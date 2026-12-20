@@ -111,3 +111,21 @@ export const ORIGINS = {
     gauges: { shareholder: 45, board: 55, morale: 75, reputation: 55 }, friendlyStake: 0,
   },
 };
+
+// ---------- 국가 경제 민감도 (TEMP: 방향은 업종 특성에서, 크기는 게임 설정값) ----------
+// econ: 국가 경기, fx: 원화 약세(+) / 강세(-), cons: 소비심리
+export const MACRO = {
+  semi: { econ: 0.4, fx: 1.0, cons: 0.2, note: '수출 비중이 커서 원화 약세일 때 유리합니다. 국내 소비심리 영향은 작습니다.' },
+  auto: { econ: 0.6, fx: 0.8, cons: 0.5, note: '수출이 많아 원화 약세가 유리하고, 내수 판매는 소비심리를 탑니다.' },
+  retail: { econ: 0.5, fx: -0.5, cons: 1.0, note: '내수 장사라 소비심리가 가장 중요합니다. 수입 상품이 많아 원화 강세가 유리합니다.' },
+  it: { econ: 0.4, fx: 0.0, cons: 0.5, note: '환율 영향은 거의 없습니다. 경기가 나빠지면 광고·결제 매출이 줄어듭니다.' },
+  consumer: { econ: 0.4, fx: -0.6, cons: 1.0, note: '소비심리가 좋을 때 잘 팔리고, 원재료를 수입하니 원화 강세일 때 유리합니다.' },
+};
+export const STANCES = [
+  { v: -2, label: '매우 보수적', short: '매우 보수' },
+  { v: -1, label: '보수적', short: '보수' },
+  { v: 0, label: '균형', short: '균형' },
+  { v: 1, label: '공격적', short: '공격' },
+  { v: 2, label: '매우 공격적', short: '매우 공격' },
+];
+export const STANCE_COOLDOWN = 3;

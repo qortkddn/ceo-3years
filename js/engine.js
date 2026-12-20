@@ -2,12 +2,12 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-} from '../data/market.js?v=20261220h';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261220h';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261220h';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221a';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221a';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221a';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261220h';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221a';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -72,7 +72,7 @@ export function newGame({ name, origin, seed, industry: chosen = 'random', advis
     fin: { cash, otherAssets: assets - cash, borrowings, otherLiab: liab - borrowings, equity, inflated: 0 },
     marketSize: revenue / (TEMP.startShare / 100), share: TEMP.startShare,
     marginBase: base, cycle: m[2] - base, amp, mods: [],
-    baseRate: BASE_RATE, rating: 0,
+    baseRate: BASE_RATE, rating: 0, stance: 0, stanceSince: -99,
     g: { ...ORIGINS[origin].gauges }, risk: 0,
     sentiment: 0, cap, startCap: cap, termStartCap: cap, bestRank: 99,
     q: { rev: 0, op: 0, net: 0 }, lastQ: null, y: blankYear(), lastY: null,
@@ -82,6 +82,7 @@ export function newGame({ name, origin, seed, industry: chosen = 'random', advis
   });
   s.bestRank = rankOf(s);
   initBoard(s);
+  initMacro(s);
   s.openFS = snapshotFS(s); s.openFS.opening = true; // 취임 시점 재무상태표 (첫해 비교용)
   s.advisorSince = 0;
   addLog(s, `${ind.name} 기업의 대표이사로 선임됐다.`, true);
@@ -102,7 +103,7 @@ export const assetsOf = (s) => s.fin.cash + s.fin.otherAssets;
 export const liabOf = (s) => s.fin.borrowings + s.fin.otherLiab;
 export const debtRatio = (s) => (s.fin.equity > 0 ? liabOf(s) / s.fin.equity * 100 : Infinity);
 export const priceOf = (s) => Math.round(s.cap * 1e12 / TEMP.sharesOut * (TEMP.startCapForPrice / s.startCap));
-export const margin = (s) => s.marginBase + s.cycle + s.mods.reduce((a, x) => a + x.pp, 0) + (s.g.morale - 50) / 40;
+export const margin = (s) => s.marginBase + s.cycle + s.mods.reduce((a, x) => a + x.pp, 0) + (s.g.morale - 50) / 40 + macroPP(s) + stancePP(s);
 export const annualRevenue = (s) => s.marketSize * s.share / 100;
 export function rankOf(s) {
   return RIVALS.filter((r) => r.cap > s.cap).length + 1;
@@ -136,7 +137,10 @@ export function stepMonth(s) {
 
   // 업황: 평균으로 돌아가려는 힘 + 무작위 충격
   const vol = Math.max(0.05, s.amp / 6);
+  s.prevCycle = s.cycle;
   s.cycle = clamp(s.cycle * 0.93 + gauss(s) * vol, -s.amp * 1.2, s.amp * 1.2);
+  stepMacro(s);
+  stepStance(s);
   s.marketSize *= 1 + ind(s).growth / 100 / 12;
   s.mods = s.mods.filter((x) => x.until >= s.month);
 
@@ -201,9 +205,9 @@ function updateCap(s) {
   const per = VALUATION.per[s.industry] ?? VALUATION.per.default;
   const ttm = s.nets.reduce((a, b) => a + b, 0) * (12 / Math.max(1, s.nets.length));
   const fair = ttm > 0 ? ttm * per : Math.max(0.5, s.fin.equity * VALUATION.pbr * 0.6);
-  const mood = 1 + (s.g.shareholder - 50) / 250 + (s.g.reputation - 50) / 500 + s.sentiment / 100;
+  const mood = 1 + (s.g.shareholder - 50) / 250 + (s.g.reputation - 50) / 500 + s.sentiment / 100 + (s.stance || 0) * 0.02; // 공격적이면 성장 프리미엄
   const target = Math.max(0.3, fair * mood);
-  s.cap = Math.max(0.3, s.cap + (target - s.cap) * 0.25 + s.cap * gauss(s) * 0.025);
+  s.cap = Math.max(0.3, s.cap + (target - s.cap) * 0.25 + s.cap * gauss(s) * 0.025 * (1 + 0.25 * (s.stance || 0))); // 공격적일수록 주가가 크게 출렁인다
   s.caps.push(s.cap); if (s.caps.length > 60) s.caps.shift();
   s.bestRank = Math.min(s.bestRank, rankOf(s));
 }
@@ -238,7 +242,8 @@ function ratingReview(s) {
   if (coverage < 1) score -= 2; else if (coverage < 3) score--; else if (coverage > 8) score++;
   if (s.fin.cash < 0) score--;
   const before = s.rating;
-  if (s.ratingBonus) { score += 1; s.ratingBonus = 0; } // 신용평가사 미팅 효과 (한 번)
+  if (s.ratingBonus) { score += 1; s.ratingBonus = 0; }
+  if ((s.stance || 0) <= -1) score += 1; else if ((s.stance || 0) >= 2) score -= 1; // 보수적 재무 운용은 등급에 유리 // 신용평가사 미팅 효과 (한 번)
   if (score <= -2) s.rating = Math.min(RATINGS.length - 1, s.rating + 1);
   else if (score >= 2) s.rating = Math.max(0, s.rating - 1);
   if (s.rating !== before) {
@@ -350,7 +355,7 @@ export function drawEvent(s) {
     (!e.cond || eventCond(s, e.cond)));
   if (!pool.length) return null;
   // 업종 전용 사건은 조금 더 자주
-  const weighted = pool.flatMap((e) => (e.industries || e.origin || e.term2 || e.cond ? [e, e] : [e]));
+  const weighted = pool.flatMap((e) => (e.industries || e.origin || e.term2 || e.cond || (e.kind === 'big' && (s.stance || 0) >= 1) ? [e, e] : [e]));
   let ev = pick(s, weighted);
   s.used.push(ev.id);
   if (ev.onShow) applyEffects(s, ev.onShow);
@@ -830,4 +835,79 @@ function flipSeats(s, to, n) {
     if (!c.length) return;
     c[Math.floor(rand(s) * c.length)].stance = to;
   }
+}
+
+// ---------- 국가 경제 (TEMP: 변동 폭은 게임 설정값) ----------
+function initMacro(s) { s.macro = { econ: gauss(s) * 0.35, fx: gauss(s) * 0.35, cons: gauss(s) * 0.35 }; }
+function stepMacro(s) {
+  if (!s.macro) initMacro(s);
+  const m = s.macro;
+  s.prevMacro = { ...m };
+  m.econ = clamp(m.econ * 0.96 + gauss(s) * 0.1, -1.2, 1.2);
+  m.cons = clamp(m.cons * 0.9 + m.econ * 0.06 + gauss(s) * 0.1, -1.2, 1.2);
+  m.fx = clamp(m.fx * 0.95 - m.econ * 0.02 + gauss(s) * 0.1, -1.2, 1.2);
+  // 기준금리: 경기가 뜨거우면 올리고, 식으면 내린다 (분기마다 0.25%p)
+  if (s.mon % 3 === 0) {
+    if (m.econ > 0.5 && rand(s) < 0.5) s.baseRate = Math.min(6, s.baseRate + 0.25);
+    else if (m.econ < -0.5 && rand(s) < 0.5) s.baseRate = Math.max(0.5, s.baseRate - 0.25);
+  }
+}
+// 국가 경제가 우리 업종 이익률에 주는 영향 (%p)
+export function macroScore(s) {
+  const m = s.macro, k = MACRO[s.industry];
+  if (!m || !k) return 0;
+  return m.econ * k.econ + m.fx * k.fx + m.cons * k.cons;
+}
+export const macroPP = (s) => macroScore(s) * 0.6;
+// 경영 환경 종합 (-1 나쁨 ~ +1 좋음): 업황 60% + 국가 경제 40%
+export function envScore(s) {
+  return clamp((s.cycle / Math.max(0.1, s.amp)) * 0.6 + macroScore(s) * 0.4, -1.5, 1.5);
+}
+// ---------- 경영 기조 ----------
+// 공격적: 점유율↑ 투자로 현금→설비, 이익률↓ / 보수적: 이익률↑ 등급 유리, 점유율 서서히↓
+export function stancePP(s) {
+  const st = s.stance || 0, env = s.macro ? envScore(s) : 0;
+  let pp = -st * 0.35;
+  if (st > 0 && env < 0) pp += st * env * 0.5;   // 불황에 공격적이면 손실이 커진다
+  return pp;
+}
+function stepStance(s) {
+  const st = s.stance || 0;
+  if (!st) return;
+  const env = envScore(s);
+  let d = st * 0.035;
+  if (st > 0) d += st * Math.max(0, env) * 0.04;  // 호황에 공격적이면 점유율을 더 가져온다
+  if (st < 0) d += st * Math.max(0, env) * 0.04;  // 호황에 보수적이면 기회를 놓친다
+  s.share = clamp(s.share + d, 1, 60);
+  if (st > 0) { const x = annualRevenue(s) * 0.0008 * st; s.fin.cash -= x; s.fin.otherAssets += x; } // 설비 투자
+}
+export const canChangeStance = (s) => s.month - (s.stanceSince ?? -99) >= STANCE_COOLDOWN;
+export function setStance(s, v) {
+  if (!canChangeStance(s) || v === (s.stance || 0)) return null;
+  const b = snap(s), jump = Math.abs(v - (s.stance || 0));
+  if (jump >= 2) applyEffects(s, { shareholder: -3 * (jump - 1), sentiment: -1 * (jump - 1) }); // 급선회는 시장이 불안해한다
+  s.stance = v; s.stanceSince = s.month;
+  addLog(s, `경영 기조를 '${STANCES.find((x) => x.v === v).label}'(으)로 바꿨다.`, true);
+  return diff(b, snap(s));
+}
+// 지금 국면에 맞는 기조 (비서실장 조언용)
+export function suggestStance(s) {
+  const bias = { finance: 0.4, principle: -0.4, field: 0 }[s.advisor?.type] || 0;
+  return clamp(Math.round(envScore(s) * 1.8 + bias), -2, 2);
+}
+export function economyView(s) {
+  const m = s.macro || { econ: 0, fx: 0, cons: 0 }, k = MACRO[s.industry];
+  const c = s.cycle / Math.max(0.1, s.amp), up = s.cycle >= (s.prevCycle ?? s.cycle);
+  const market = c > 0.5 ? '호황' : c < -0.5 ? '불황' : up ? '회복' : '둔화';
+  const econ = m.econ > 0.4 ? '확장' : m.econ < -0.4 ? '침체' : m.econ >= 0 ? '보통' : '둔화';
+  const fx = m.fx > 0.25 ? '원화 약세' : m.fx < -0.25 ? '원화 강세' : '보합';
+  const cons = m.cons > 0.25 ? '좋음' : m.cons < -0.25 ? '위축' : '보통';
+  const good = (x) => (x > 0.1 ? 'good' : x < -0.1 ? 'bad' : 'flat');
+  return {
+    market, marketUp: up, marketFit: good(c),
+    econ, econFit: econ === '보통' ? 'flat' : good(m.econ * k.econ), rate: s.baseRate,
+    fx, fxFit: k.fx === 0 || fx === '보합' ? 'flat' : good(m.fx * k.fx),
+    cons, consFit: cons === '보통' ? 'flat' : good(m.cons * k.cons),
+    note: k.note, env: envScore(s),
+  };
 }

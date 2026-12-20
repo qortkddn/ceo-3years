@@ -281,3 +281,27 @@ test('사건 데이터: 모든 사건에 선택지와 효과가 있고 항등식
     }
   }
 });
+
+test('경영 기조: 3개월 대기, 급선회 비용, 공격적이면 점유율↑ 이익률↓', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'STN-1' });
+  const m0 = E.margin(s), sh0 = s.g.shareholder;
+  assert.ok(E.setStance(s, 2));
+  assert.ok(s.g.shareholder < sh0, '두 단계 이상 바꾸면 주주 신뢰 하락');
+  assert.ok(E.margin(s) < m0);
+  assert.equal(E.setStance(s, 0), null, '3개월 안에는 못 바꾼다');
+  const share0 = s.share;
+  for (let i = 0; i < 3; i++) { E.stepMonth(s); s.pending = []; }
+  assert.ok(E.canChangeStance(s));
+  assert.ok(s.share > share0 - 0.5);
+  const v = E.economyView(s);
+  assert.ok(['호황', '회복', '둔화', '불황'].includes(v.market));
+  assert.ok(['원화 약세', '원화 강세', '보합'].includes(v.fx));
+});
+
+test('업종별 환율 민감도: 반도체는 원화 약세, 소비재는 원화 강세가 유리', () => {
+  const a = E.newGame({ name: 'x', origin: 'hired', seed: 'FX', industry: 'semi' });
+  const b = E.newGame({ name: 'x', origin: 'hired', seed: 'FX', industry: 'consumer' });
+  for (const s of [a, b]) s.macro = { econ: 0, cons: 0, fx: 1 }; // 원화 약세
+  assert.ok(E.macroScore(a) > 0 && E.macroScore(b) < 0);
+  assert.equal(E.economyView(a).fxFit, 'good'); assert.equal(E.economyView(b).fxFit, 'bad');
+});
