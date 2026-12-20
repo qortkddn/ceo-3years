@@ -2,14 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221f';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221f';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221f';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221g';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221g';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221g';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221f';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221f';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221f';
+import { CRASHES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221g';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221g';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221g';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -51,9 +51,12 @@ export function newGame({ name, origin, seed, industry: chosen = 'random', advis
   const per = VALUATION.per[industry] ?? VALUATION.per.default;
 
   // 재무상태표 (업종 부채비율·차입금의존도) — 시총과 PBR로 자본을 정한다
-  const cap = START_CAP[industry];
+  // 같은 업종이라도 판마다 회사가 다르다: 규모 ±15%, 부채 0.8~1.25배, 점유율 0.75~1.35배 (TEMP)
+  const company = pick(s, COMPANY_NAMES[industry]);
+  const capMul = 0.85 + rand(s) * 0.3, debtMul = 0.8 + rand(s) * 0.45, shareMul = 0.75 + rand(s) * 0.6;
+  const cap = START_CAP[industry] * capMul;
   const equity = cap / VALUATION.pbr;
-  const liab = equity * ind.debtRatio / 100;
+  const liab = equity * ind.debtRatio * debtMul / 100;
   const assets = equity + liab;
   const borrowings = assets * ind.borrowDep / 100;
   const cash = assets * TEMP.cashToAssets;
@@ -70,11 +73,11 @@ export function newGame({ name, origin, seed, industry: chosen = 'random', advis
   const revenue = (pretax + interest) / (startMargin / 100);
 
   Object.assign(s, {
-    name, origin, industry, company: COMPANY_NAMES[industry], advisor,
+    name, origin, industry, company, advisor,
     age: TEMP.startAge[origin], year: 2027, mon: 4, // 3월 주총에서 선임 → 4월부터 경영
     month: 0, term: 1, termMonth: 0,
     fin: { cash, otherAssets: assets - cash, borrowings, otherLiab: liab - borrowings, equity, inflated: 0 },
-    marketSize: revenue / (TEMP.startShare / 100), share: TEMP.startShare,
+    marketSize: revenue / (TEMP.startShare * shareMul / 100), share: TEMP.startShare * shareMul,
     marginBase: base, cycle: startMargin - base, amp, mods: [],
     baseRate: BASE_RATE, rating: 0, stance: 0, stanceSince: -99,
     g: { ...ORIGINS[origin].gauges }, risk: 0,
@@ -92,7 +95,13 @@ export function newGame({ name, origin, seed, industry: chosen = 'random', advis
   addLog(s, `${ind.name} 기업의 대표이사로 선임됐다.`, true);
   return s;
 }
-export const COMPANY_NAMES = { semi: '새빛반도체', auto: '한누리모터스', retail: '모두리테일', it: '이음플랫폼', consumer: '바른생활' };
+export const COMPANY_NAMES = {
+  semi: ['새빛반도체', '한결실리콘', '누리칩스', '다온세미콘', '빛가람전자', '아라반도체'],
+  auto: ['한누리모터스', '바람길자동차', '새솔모빌리티', '온길모터스', '가람오토', '하늘차'],
+  retail: ['모두리테일', '한아름유통', '늘봄마트', '다모아쇼핑', '이로운리테일', '고운상사'],
+  it: ['이음플랫폼', '다리소프트', '누리넷', '한빛테크', '모아톡', '새길데이터'],
+  consumer: ['바른생활', '맑은식품', '하루화장품', '다정생활건강', '온새미식품', '푸른잎'],
+};
 const blankYear = () => ({ rev: 0, op: 0, interest: 0, pretax: 0, tax: 0, net: 0, months: 0 });
 
 // ---------- 파생 값 ----------
@@ -1129,4 +1138,26 @@ function stepFlash(s) {
   applyEffects(s, f.effects);
   s.pending.push({ type: 'flash', tone: f.tone, title: f.title, text: f.text, deltas: diff(b, snap(s)) });
   addLog(s, `[${f.tone === 'good' ? '호재' : f.tone === 'bad' ? '악재' : '사법'}] ${f.title}`);
+}
+
+// ---------- 취임 브리핑 ----------
+export function briefing(s) {
+  const i = ind(s), v = economyView(s), bc = boardCount(s), dr = debtRatio(s);
+  const lines = [];
+  lines.push({ icon: '🏢', text: `${s.company}는 ${i.name} 업종, 시가총액 ${fmt(s.cap)}로 코스피 ${rankLabel(s)}입니다. 시장점유율은 ${s.share.toFixed(1)}%입니다.` });
+  const dir = v.marketUp ? '좋아지는 쪽' : '나빠지는 쪽';
+  lines.push({ icon: '📊', text: `업황은 '${v.market}' 국면이고 ${dir}으로 가고 있습니다. 국가 경제는 '${v.econ}', 환율은 '${v.fx}', 소비심리는 '${v.cons}'입니다.` });
+  const debtNote = dr > i.debtRatio * 1.15 ? '업종 평균보다 높아 부담입니다' : dr < i.debtRatio * 0.9 ? '업종 평균보다 낮아 여유가 있습니다' : '업종 평균 수준입니다';
+  lines.push({ icon: '💳', text: `부채비율 ${dr.toFixed(0)}%로 ${debtNote}. 신용등급은 ${RATINGS[s.rating].grade}입니다.` });
+  const bnote = bc.F >= 5 ? '우호적인 편이라 큰 안건도 잘 통과됩니다' : bc.F <= 2 ? '우호 이사가 적어 큰 안건은 쉽지 않습니다' : '중립 이사들을 설득해야 합니다';
+  lines.push({ icon: '🪑', text: `이사회 9석은 우호 ${bc.F} · 중립 ${bc.N} · 비우호 ${bc.H}입니다. ${bnote}.` });
+  lines.push({ icon: '🎯', text: '3년 뒤 정기주총에서 연임 표결이 있습니다. 주가를 10~15% 이상 올려 두면 안정권입니다.' });
+  // 비서실장 한마디: 가장 눈에 띄는 위험 하나
+  let warn;
+  if (!v.marketUp && v.market !== '불황') warn = '업황이 꺾이는 중입니다. 초반에는 무리한 투자보다 내실을 다지시죠.';
+  else if (dr > i.debtRatio * 1.15) warn = '빚이 많습니다. 경영활동의 부채 상환을 먼저 검토하시죠.';
+  else if (bc.F <= 2) warn = '이사회가 만만치 않습니다. 이사 개별 면담으로 표를 다져 두시죠.';
+  else if (v.marketUp) warn = '업황이 좋아지는 중입니다. 지금이 점유율을 늘릴 기회입니다.';
+  else warn = '바닥을 지나고 있습니다. 버티면 기회가 옵니다.';
+  return { lines, warn };
 }

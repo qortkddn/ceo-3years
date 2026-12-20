@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221f';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221f';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221f';
+import * as E from './engine.js?v=20261221g';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221g';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221g';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -132,7 +132,7 @@ function renderInaug() {
   <button class="btn" id="start" style="margin-top:14px" disabled>조건 공개 중…</button>`;
   cards.forEach((_, i) => setTimeout(() => document.getElementById('f' + i)?.classList.add('open'), 250 + i * 200));
   setTimeout(() => { const b = document.getElementById('start'); if (b) { b.disabled = false; b.textContent = '경영 시작 ▶'; } }, 250 + cards.length * 200);
-  document.getElementById('start').onclick = () => { renderPlay(); save(); feed(`${S.advisor.name} 비서실장: "잘 부탁드립니다, 대표님."`); startClock(); };
+  document.getElementById('start').onclick = () => { renderPlay(); save(); feed(`${S.advisor.name} 비서실장: "잘 부탁드립니다, 대표님."`); showBriefing(); };
 }
 
 // ---------- 대시보드 ----------
@@ -246,6 +246,14 @@ function showPolicies() {
     <button class="btn ghost" id="back" style="margin-top:12px">닫기</button></div>`);
   document.getElementById('back').onclick = resume;
   document.querySelectorAll('#stage [data-p]').forEach((b) => b.onclick = () => renderAgenda(E.policyEvent(S, b.dataset.p), true));
+}
+function showBriefing() {
+  pause();
+  const b = E.briefing(S), T = advisorType();
+  stage(`<div class="card agenda fade brief"><div class="head"><div class="no">취임 첫날 보고</div><h2>${esc(S.company)} 현황 브리핑</h2></div>
+    <ul class="blines">${b.lines.map((l) => `<li><span class="ic">${l.icon}</span><span>${esc(l.text)}</span></li>`).join('')}</ul>
+    ${T ? adviceBox(b.warn) : ''}${cont('경영 시작 ▶')}</div>`);
+  document.getElementById('cont').onclick = () => { clock.busy = false; stage(''); clock.userPaused = false; startClock(); };
 }
 function showFlash(n) {
   const tag = { good: ['📈 호재', 'good'], bad: ['⚠️ 악재', 'bad'], legal: ['⚖️ 사법 리스크', 'legalf'] }[n.tone];
