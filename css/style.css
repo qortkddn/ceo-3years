@@ -242,3 +242,14 @@ table.fs th:nth-child(3), table.fs td:nth-child(3) { font-size: 13px; }
 .sch.inv { border-color: var(--accent); background: var(--accent-soft); }
 @media (hover: hover) { .sch:not(:disabled):hover { border-color: var(--accent); } }
 .opt .muted { display: block; font-weight: 500; font-size: 13px; margin-top: 3px; }
+
+/* 다음 달 바 (화면 아래 고정) */
+.month i { transition: width .1s linear; }
+.nextbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(12px + env(safe-area-inset-bottom)); width: min(440px, calc(100% - 24px)); z-index: 20;
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 10px 10px 18px;
+  background: rgba(255,255,255,.94); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border-radius: 999px; box-shadow: 0 8px 30px rgba(30,30,80,.16); word-break: keep-all; }
+.nextbar .muted { font-size: 14px; font-weight: 600; }
+.btn.sm { width: auto; padding: 10px 18px; font-size: 15px; border-radius: 999px; white-space: nowrap; margin: 0; }
+.btn.pulse { animation: pulse 1.2s ease-in-out infinite; }
+@keyframes pulse { 0%,100% { box-shadow: 0 0 0 0 rgba(91,92,240,.45); } 50% { box-shadow: 0 0 0 8px rgba(91,92,240,0); } }
+#feed { margin-bottom: 90px; }
