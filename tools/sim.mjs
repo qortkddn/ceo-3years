@@ -47,7 +47,7 @@ function play(seed, origin, industry, policy) {
       if (p.type === 'yearEnd' && p.restated) restate++;
       if (p.type === 'legal') { const r = E.legalChoose(s, p.stage, smart ? ({ allegation: 0, raid: 0, hearing: 0, warrant: 1 }[p.stage] ?? 0) : Math.floor(E.rand(s) * (E.legalCard(s, p.stage).choices.length))); }
       if (p.type === 'ouster') { const v = E.ousterVote(s); if (v.pass) E.endGame(s, 'fired'); }
-      if (p.type === 'vote') { const v = E.vote(s); if (first === null) first = v.pass; E.resolveVote(s, v); }
+      if (p.type === 'vote') { const v = E.vote(s); if (first === null) { first = v.pass; globalThis.PC = (globalThis.PC || []); globalThis.PC.push([v.priceChg, s.g.shareholder, s.g.reputation, s.g.board]); } E.resolveVote(s, v); }
     }
   }
   return { first, how: s.ended?.how, best: s.bestRank, years: s.month / 12, restate };
@@ -62,3 +62,8 @@ for (const policy of (process.env.POL || 'random,finance,principle,field').split
 const t = {};
 for (const [k, o] of Object.entries(rows)) { o.best.sort((a, b) => a - b); t[k] = { '1기 연임%': (o.pass / o.n * 100).toFixed(0), '부도%': (o.bank / o.n * 100).toFixed(1), '해임%': (o.fired / o.n * 100).toFixed(1), '수감%': ((o.jail || 0) / o.n * 100).toFixed(1), '평균 재임(년)': (o.yrs / o.n).toFixed(1), '최고순위 중앙': o.best[o.n >> 1] }; }
 console.table(t);
+
+const pcs = (globalThis.PC || []).map((x) => x[0]).sort((a, b) => a - b);
+const g = (i) => (globalThis.PC || []).map((x) => x[i]).sort((a, b) => a - b);
+const q = (a, f) => a[Math.floor(a.length * f)];
+console.log('1기 말 주가 변화(가중) 10/50/90%:', [0.1, 0.5, 0.9].map((f) => (q(pcs, f) * 100).toFixed(0) + '%').join(' / '), '| 주주신뢰 중앙', q(g(1), .5).toFixed(0), '평판', q(g(2), .5).toFixed(0), '이사회', q(g(3), .5).toFixed(0));

@@ -357,3 +357,15 @@ test('경영활동: 1년에 2번, 부채 상환은 차입금을 줄인다', () =
   assert.ok(E.policyOptions(s).every((o) => o.off));
   const f = s.fin; assert.ok(Math.abs(f.cash + f.otherAssets - (f.borrowings + f.otherLiab + f.equity)) < 1e-6);
 });
+
+test('연임 주총: 주가가 30% 오르면 (게이지 보통) 어느 출신이든 통과, 20% 빠지면 실패', () => {
+  for (const o of ['owner', 'hired', 'insider']) {
+    const s = E.newGame({ name: 'x', origin: o, seed: 'VT' });
+    s.g.shareholder = 50; s.g.reputation = 50; s.g.board = 50; s.mkt = { idx: 1, chg3: [] };
+    s.cap = s.termStartCap * 1.3; assert.ok(E.vote(s).pass, o + ' +30%');
+    s.cap = s.termStartCap * 0.8; assert.ok(!E.vote(s).pass, o + ' -20%');
+  }
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'VT2' });
+  const f = E.voteForecast(s);
+  assert.ok(f.p > 0 && f.p < 1 && f.left === 36);
+});

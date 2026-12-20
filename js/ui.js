@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221d';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221d';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221d';
+import * as E from './engine.js?v=20261221e';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221e';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221e';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -174,6 +174,7 @@ function dashHTML() {
     <div class="between" style="margin-top:6px"><span class="price money">${E.priceOf(S).toLocaleString('ko-KR')}원</span>
       <span class="${chg >= 0 ? 'up' : 'down'} num">${chg >= 0 ? '▲' : '▼'} ${(Math.abs(chg) * 100).toFixed(1)}% <span class="muted">임기 시작 대비</span></span></div>
     <div class="muted">시가총액 ${money(S.cap)} · <b class="num">${E.rankLabel(S)}</b> · ${esc(S.name)} 대표 ${S.age}세</div>
+    ${forecastHTML()}
     ${(S.distress || 0) > 0 ? `<div class="distress">⚠️ 재무 위기 ${Math.min(S.distress, E.DISTRESS.workout)}/${E.DISTRESS.workout} · ${E.distressSignals(S).join(' · ') || '회복 중'}<i style="width:${Math.min(100, S.distress / E.DISTRESS.workout * 100)}%"></i></div>` : ''}
     ${spark(S.caps)}
     <div class="month"><i id="mbar" style="width:${Math.min(100, clock.t / MONTH_MS[clock.speed] * 100)}%"></i></div>
@@ -266,6 +267,16 @@ function showLegal(p) {
     document.getElementById('res').innerHTML = `<div class="result fade"><b>${esc(r.text)}</b>${deltasHTML(r.deltas)}${r.next && !r.ended ? `<p class="muted" style="margin:8px 0 0">⏳ 몇 달 뒤 다음 단계가 이어집니다.</p>` : ''}</div>${cont(r.ended ? '엔딩 보기' : '계속')}`;
     document.getElementById('cont').onclick = () => (r.ended ? (save(), renderEnd()) : nextPending());
   });
+}
+function forecastHTML() {
+  const f = E.voteForecast(S), pct = Math.round(f.p * 100);
+  const cls = pct >= 65 ? 'hi' : pct >= 40 ? 'mid' : 'lo';
+  const prev = S._lastP ?? pct; S._lastP = pct;
+  const arrow = pct > prev ? '<span class="up">▲</span>' : pct < prev ? '<span class="down">▼</span>' : '';
+  const why = [`주가 ${f.priceChg >= 0 ? '+' : ''}${(f.priceChg * 100).toFixed(0)}%`, `찬성 예상 ${f.yes.toFixed(0)}%`];
+  if (f.audit) why.push('감사의견 감점');
+  return `<div class="fc ${cls}"><div class="between"><span>연임 가능성 <span class="muted">· 주총까지 ${f.left}개월</span></span><b class="num">${pct}% ${arrow}</b></div>
+    <div class="fcbar"><i style="width:${pct}%"></i></div><div class="muted fcwhy">${why.join(' · ')} · 과반(50%)이면 연임</div></div>`;
 }
 function schedHTML() {
   const left = S.slots ?? E.SLOTS;
