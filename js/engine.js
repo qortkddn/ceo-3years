@@ -2,9 +2,9 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-} from '../data/market.js?v=20261220e';
-import { EVENTS, SHOCKS } from '../data/events.js?v=20261220e';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261220e';
+} from '../data/market.js?v=20261220f';
+import { EVENTS, SHOCKS } from '../data/events.js?v=20261220f';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261220f';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -79,6 +79,8 @@ export function newGame({ name, origin, seed, industry: chosen = 'random', advis
   });
   s.bestRank = rankOf(s);
   initBoard(s);
+  s.openFS = snapshotFS(s); s.openFS.opening = true; // 취임 시점 재무상태표 (첫해 비교용)
+  s.advisorSince = 0;
   addLog(s, `${ind.name} 기업의 대표이사로 선임됐다.`, true);
   return s;
 }
@@ -264,7 +266,7 @@ function yearEnd(s) {
   }
   s.flags.lastOpinion = opinion;
   if (opinion !== '적정') s.flags.badOpinion = opinion;
-  s.pending.push({ type: 'yearEnd', year: s.year, fs: snapshotFS(s), fsBefore: restated ? fsBefore : null, restated, opinion, prev: s.lastY,
+  s.pending.push({ type: 'yearEnd', year: s.year, fs: snapshotFS(s), fsBefore: restated ? fsBefore : null, restated, opinion, prev: s.lastY || s.openFS,
     priceBefore: restated ? s.flags.auditPriceBefore : null, priceAfter: restated ? priceOf(s) : null });
   s.lastY = snapshotFS(s);
   s.y = blankYear();
@@ -657,4 +659,42 @@ export function passChance(s, ev, c) {
   const exp = s.board.reduce((a, d) => a + clamp(d.stance === 'F' ? 0.97 - risk * 0.25 : d.stance === 'N' ? 0.86 - risk * 1.0 + mood : 0.3 - risk * 0.3 + mood, 0.02, 0.99), 0);
   const req = need.quorum === 'twoThirds' ? 6 : 5;
   return clamp(0.5 + (exp - (req - 0.5)) / 2, 0, 1);
+}
+
+// ---------- 비서실장 교체 (TEMP: 비용·반발 수치) ----------
+export const ADVISOR_COOLDOWN = 12;
+export function canReplaceAdvisor(s) { return s.month - (s.advisorSince || 0) >= ADVISOR_COOLDOWN; }
+export function replaceCandidates(s) {
+  const cur = s.advisor?.name;
+  return makeCandidates(s.seed + '#' + s.month).map((c) => (c.name === cur ? { ...c, name: c.name.slice(0, 1) + pick(s, GIVEN) } : c));
+}
+// 교체했을 때 예상되는 반발 (화면 안내용)
+export function backlashPreview(s, mode) {
+  const t = s.advisor?.type;
+  const out = [];
+  if (mode === 'honor') { out.push('고문 예우 비용이 듭니다'); out.push('직원들은 큰 동요가 없습니다'); return out; }
+  out.push('직원과 이사회 분위기가 나빠집니다');
+  if (t === 'finance' && s.risk > 25) out.push('⚠️ 그동안의 회계 처리를 아는 사람입니다. 내부 폭로 가능성');
+  if (t === 'field') out.push('⚠️ 노조가 반발합니다');
+  if (t === 'principle') out.push('⚠️ 시장이 "원칙주의자를 쫓아냈다"고 우려합니다');
+  return out;
+}
+export function replaceAdvisor(s, cand, mode) {
+  const old = s.advisor, t = old?.type;
+  const b = snap(s);
+  if (mode === 'honor') {
+    applyEffects(s, { cash: -0.02, morale: -2 });
+  } else {
+    applyEffects(s, { morale: -6, board: -4 });
+    if (t === 'field') applyEffects(s, { morale: -10 });
+    if (t === 'principle') applyEffects(s, { reputation: -6, sentiment: -2 });
+    if (t === 'finance' && s.risk > 25 && rand(s) < 0.45) {
+      s.later.push({ at: s.month + 2 + Math.floor(rand(s) * 3), after: 3, from: '비서실장 경질', text: `경질된 전 비서실장 ${old.name}이 언론에 회사의 회계 처리 문제를 폭로했다.`,
+        effects: { risk: 30, reputation: -15, sentiment: -8, shareholder: -8 } });
+    }
+  }
+  s.advisor = cand;
+  s.advisorSince = s.month;
+  addLog(s, `비서실장을 ${old ? old.name + '에서 ' : ''}${cand.name}(으)로 ${mode === 'honor' ? '교체했다' : '전격 경질하고 교체했다'}.`, true);
+  return diff(b, snap(s));
 }

@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261220e';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220e';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220e';
+import * as E from './engine.js?v=20261220f';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220f';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220f';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -148,6 +148,8 @@ function quartPos(x, { q1, median, q3 }) {
 }
 
 const STANCE = { F: '우호', N: '중립', H: '비우호' };
+// 게이지 수준: 숫자 대신 말로
+const level = (v) => (v >= 80 ? ['매우 높음', 'l5'] : v >= 60 ? ['높음', 'l4'] : v >= 40 ? ['보통', 'l3'] : v >= 20 ? ['낮음', 'l2'] : ['매우 낮음', 'l1']);
 function seatsHTML(seats, votes) {
   return `<div class="seats">${seats.map((d, i) => `<span class="seat ${d.stance}${d.kind === 'indep' ? ' indep' : ''}${votes ? ' pending' : ''}" data-i="${i}" title="${d.kind === 'indep' ? '독립이사' : '사내이사'} · ${STANCE[d.stance]}"></span>`).join('')}</div>`;
 }
@@ -164,7 +166,7 @@ function dashHTML() {
       <button class="ctl ${clock.speed === 1 ? 'on' : ''}" data-sp="1">1배속</button>
       <button class="ctl ${clock.speed === 2 ? 'on' : ''}" data-sp="2">2배속</button>
     </div>
-    <div class="row"><button class="ctl" id="rank">순위</button>${S.term >= 2 ? '<button class="ctl" id="retire">은퇴</button>' : ''}</div>
+    <div class="row"><button class="ctl" id="hr">인사</button><button class="ctl" id="rank">순위</button>${S.term >= 2 ? '<button class="ctl" id="retire">은퇴</button>' : ''}</div>
   </div>
   <div class="card ticker">
     <div class="between"><span class="name">${esc(S.company)}</span><span class="pill">${S.term}기 · ${S.year}.${String(S.mon).padStart(2, '0')}</span></div>
@@ -182,7 +184,7 @@ function dashHTML() {
     <div class="stat"><div class="label">신용등급</div><div class="v">${RATINGS[S.rating].grade}</div><div class="muted">조달 금리 ${E.rateOf(S) == null ? '조달 불가' : E.rateOf(S).toFixed(1) + '%'}</div></div>
     <div class="stat"><div class="label">시장점유율</div><div class="v">${pct(S.share)}</div><div class="muted ${shareChg > 0 ? 'up' : shareChg < 0 ? 'down' : ''}">${shareChg ? (shareChg > 0 ? '▲ ' : '▼ ') + Math.abs(shareChg).toFixed(1) + '%p 분기 대비' : '변동 없음'}</div></div>
   </div>
-  <div class="card mind">${mind.map(([k, key], i) => `<div class="g${i}"><div class="label">${k === '이사회' ? '이사회 분위기' : k}</div>${gauge(S.g[key])}</div>`).join('')}
+  <div class="card mind">${mind.map(([k, key], i) => { const [t, c] = level(S.g[key]); return `<div class="g${i}"><div class="label between"><span>${k === '이사회' ? '이사회 분위기' : k}</span><span class="lv ${c}">${t}</span></div>${gauge(S.g[key])}</div>`; }).join('')}
     <div class="boardrow"><div class="label">이사회 9석 <span class="muted">우호 ${E.boardCount(S).F} · 중립 ${E.boardCount(S).N} · 비우호 ${E.boardCount(S).H}</span></div>${seatsHTML(S.board)}</div></div>`;
 }
 function bindDash() {
@@ -196,6 +198,7 @@ function bindDash() {
     refreshDash(); save();
   });
   document.getElementById('rank').onclick = showRanks;
+  document.getElementById('hr').onclick = showHR;
   const r = document.getElementById('retire');
   if (r) r.onclick = () => {
     pause();
@@ -368,16 +371,25 @@ function showReturn() {
 }
 
 function fsTable(fs, prev) {
-  const row = (k, a, b, t) => `<tr class="${t ? 't' : ''}"><td>${k}</td><td class="r">${E.fmt(a)}</td>${prev ? `<td class="r muted">${b == null ? '-' : E.fmt(b)}</td>` : ''}</tr>`;
+  const chg = (a, b) => {
+    if (b == null) return '<td class="r muted">-</td>';
+    const d = a - b;
+    if (Math.abs(d) < 0.005) return '<td class="r muted">변동 없음</td>';
+    return `<td class="r ${d > 0 ? 'up' : 'down'}">${d > 0 ? '▲' : '▼'} ${E.fmt(Math.abs(d))}</td>`;
+  };
+  const row = (k, a, b, t) => `<tr class="${t ? 't' : ''}"><td>${k}</td><td class="r">${E.fmt(a)}</td>${chg(a, b)}</tr>`;
   const p = prev || { bs: {}, is: {} };
+  const isPrev = prev && !prev.opening ? prev.is : {};
   const yl = (f) => f.year + (f.months && f.months < 12 ? ` (${f.months}개월)` : '');
-  return `<table class="fs"><tr><th>재무상태표</th><th>${fs.year}</th>${prev ? `<th>${prev.year}</th>` : ''}</tr>
+  const vs = prev ? (prev.opening ? '취임 시점 대비' : '전년 대비') : '';
+  return `<table class="fs"><tr><th>재무상태표</th><th>${fs.year}년 말</th><th>${vs}</th></tr>
     ${row('현금', fs.bs.cash, p.bs.cash)}${row('기타 자산', fs.bs.otherAssets, p.bs.otherAssets)}${row('자산 총계', fs.bs.assets, p.bs.assets, 1)}
     ${row('차입금', fs.bs.borrowings, p.bs.borrowings)}${row('기타 부채', fs.bs.otherLiab, p.bs.otherLiab)}${row('부채 총계', fs.bs.liab, p.bs.liab, 1)}
     ${row('자본 총계', fs.bs.equity, p.bs.equity, 1)}</table>
-    <table class="fs" style="margin-top:14px"><tr><th>손익계산서</th><th>${yl(fs)}</th>${prev ? `<th>${yl(prev)}</th>` : ''}</tr>
-    ${row('매출', fs.is.rev, p.is.rev)}${row('영업이익', fs.is.op, p.is.op, 1)}${row('이자비용', fs.is.interest, p.is.interest)}
-    ${row('법인세', fs.is.tax, p.is.tax)}${row('당기순이익', fs.is.net, p.is.net, 1)}</table>`;
+    <table class="fs" style="margin-top:14px"><tr><th>손익계산서</th><th>${yl(fs)}</th><th>${prev && !prev.opening ? '전년 대비' : ''}</th></tr>
+    ${row('매출', fs.is.rev, isPrev.rev)}${row('영업이익', fs.is.op, isPrev.op, 1)}${row('이자비용', fs.is.interest, isPrev.interest)}
+    ${row('법인세', fs.is.tax, isPrev.tax)}${row('당기순이익', fs.is.net, isPrev.net, 1)}</table>
+    ${prev && !prev.opening && prev.months < 12 ? '<p class="muted law">전년은 취임 후 일부 개월만 포함돼 손익 증감이 크게 보일 수 있습니다.</p>' : ''}`;
 }
 function showYearEnd(p) {
   const bad = p.opinion !== '적정';
@@ -507,6 +519,48 @@ function stampThen(b, fn) {
   setTimeout(fn, 450);
 }
 
+function showHR() {
+  pause();
+  const T = advisorType();
+  const cur = `<div class="card fade"><div class="label">현재 비서실장</div>
+    <div class="between" style="margin-top:6px"><b>${T.icon} ${esc(S.advisor.name)} · ${S.advisor.age}세</b><span class="tag2">${T.label}</span></div>
+    <p class="muted" style="margin:4px 0 0">${esc(S.advisor.bio)} · ${Math.max(0, S.month - (S.advisorSince || 0))}개월째 근무</p></div>`;
+  if (!E.canReplaceAdvisor(S)) {
+    stage(`<div class="sheetwrap">${cur}<div class="card fade"><h3>아직 교체할 수 없습니다</h3>
+      <p class="muted">비서실장은 임명 후 ${E.ADVISOR_COOLDOWN}개월이 지나야 교체할 수 있습니다. ${E.ADVISOR_COOLDOWN - (S.month - (S.advisorSince || 0))}개월 남았습니다.</p>
+      <button class="btn ghost" id="back">닫기</button></div></div>`);
+    return (document.getElementById('back').onclick = resume);
+  }
+  const cands = E.replaceCandidates(S);
+  let pickIdx = null, mode = 'honor';
+  const preview = () => E.backlashPreview(S, mode).map((t) => `<li>${esc(t)}</li>`).join('');
+  stage(`<div class="sheetwrap">${cur}<div class="card fade"><div class="label">새 비서실장 후보</div>
+    ${cands.map((c, i) => { const C = ADVISOR_TYPES[c.type]; return `<button class="choice adv" data-k="${i}" aria-pressed="false"><span class="ic">${C.icon}</span>
+      <span><b>${esc(c.name)} <span class="muted">· ${c.age}세</span></b><span class="tag">${C.label}</span> <span class="d">${esc(c.bio)}</span>
+      <span class="pro">＋ ${C.strength}</span><span class="con">－ ${C.trap}</span></span></button>`; }).join('')}
+    <div class="label" style="margin-top:14px">교체 방식</div>
+    <div class="chips"><button class="chip" data-m="honor" aria-pressed="true">🤝 고문으로 예우</button><button class="chip" data-m="fire" aria-pressed="false">⚡ 경질</button></div>
+    <ul class="warn" id="pv">${preview()}</ul>
+    <div class="row" style="margin-top:12px"><button class="btn ghost" id="back">그대로 간다</button><button class="btn" id="swap" disabled>교체한다</button></div></div></div>`);
+  document.querySelectorAll('#stage .adv').forEach((b) => b.onclick = () => {
+    pickIdx = +b.dataset.k; document.querySelectorAll('#stage .adv').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    document.getElementById('swap').disabled = false;
+  });
+  document.querySelectorAll('#stage [data-m]').forEach((b) => b.onclick = () => {
+    mode = b.dataset.m; document.querySelectorAll('#stage [data-m]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+    document.getElementById('pv').innerHTML = preview();
+  });
+  document.getElementById('back').onclick = resume;
+  document.getElementById('swap').onclick = () => {
+    const old = S.advisor.name, ds = E.replaceAdvisor(S, cands[pickIdx], mode);
+    refreshDash(); save();
+    feed(`비서실장 교체: ${old} → ${S.advisor.name}${mode === 'fire' ? ' (경질)' : ''}`);
+    stage(`<div class="card agenda fade"><div class="head"><div class="no">인사 발표</div><h2>새 비서실장 ${esc(S.advisor.name)}</h2></div>
+      <p style="margin:0">${mode === 'fire' ? `${esc(old)} 비서실장이 전격 경질됐습니다.` : `${esc(old)} 비서실장은 고문으로 물러났습니다.`}</p>
+      <div class="result">${deltasHTML(ds)}</div>${cont('계속 ▶')}</div>`);
+    document.getElementById('cont').onclick = resume;
+  };
+}
 function showRanks() {
   pause();
   const t = E.rankTable(S);
