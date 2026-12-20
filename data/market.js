@@ -1,0 +1,95 @@
+// 게임 기준 데이터
+// SRC = 출처가 있는 숫자 (docs/기준통계.md)
+// TEMP = 게임 설정값. 근거 통계가 없으며, 밸런스 시뮬레이션으로 조정할 값
+
+// SRC: 코스피 시가총액 순위, 2026-12-18 장 마감 (factstock.net, 한국거래소 데이터)
+// 우선주(삼성전자우) 제외. 회사 이름은 전부 가상.
+export const MARKET_SNAPSHOT_DATE = '2026-12-18';
+export const RIVALS = [
+  { name: '한결전자', cap: 1041.2 },
+  { name: '미르반도체', cap: 894.9 },
+  { name: '누리홀딩스', cap: 93.9 },
+  { name: '빛솔배터리', cap: 82.5 },
+  { name: '가람전기', cap: 73.0 },
+  { name: '온새바이오', cap: 63.7 },
+  { name: '다온모터스', cap: 55.4 },
+  { name: '한울생명', cap: 52.9 },
+  { name: '세움바이오', cap: 49.1 },
+  { name: '나래금융', cap: 48.8 },
+  { name: '한결물산', cap: 47.9 },
+  { name: '새벽금융', cap: 38.8 },
+  { name: '누리지주', cap: 38.5 },
+  { name: '빛솔에너지', cap: 37.9 },
+  { name: '다온기아', cap: 37.6 },
+  { name: '다온부품', cap: 37.0 },
+  { name: '하늘에어로', cap: 32.3 },
+  { name: '두리에너지', cap: 32.3 },
+  { name: '하나로금융', cap: 29.7 },
+  { name: '바다중공업', cap: 28.9 },
+];
+
+// SRC: 한국은행 「2025년 연간 기업경영분석」 업종별 표
+// margin3y = 매출액영업이익률 2023·2024·2025, pretax = 매출액세전순이익률 2025
+// growth = 매출액증가율 2023·2024·2025 평균 (한 해만 쓰면 반도체 호황 해 14.2%가 매년 반복됨)
+export const INDUSTRIES = {
+  semi: { name: '반도체', margin3y: [-3.0, 8.3, 14.0], pretax: 17.3, debtRatio: 50.0, borrowDep: 14.3, growth: (-14.5 + 19.6 + 14.2) / 3 },
+  auto: { name: '자동차', margin3y: [5.5, 5.9, 4.3], pretax: 5.0, debtRatio: 69.6, borrowDep: 14.8, growth: (15.3 + 2.0 + 1.7) / 3 },
+  retail: { name: '유통', margin3y: [2.8, 2.8, 2.9], pretax: 3.0, debtRatio: 114.1, borrowDep: 25.5, growth: (-2.1 + 2.9 + 5.4) / 3 },
+  it: { name: 'IT 플랫폼', margin3y: [4.8, 5.0, 5.3], pretax: 6.5, debtRatio: 86.6, borrowDep: 20.2, growth: (4.5 + 4.6 + 5.6) / 3 },
+  consumer: { name: '소비재', margin3y: [3.8, 3.8, 4.0], pretax: 2.5, debtRatio: 103.5, borrowDep: 32.8, growth: (1.6 + 2.3 + 4.0) / 3 },
+};
+
+// SRC: 전산업 분위수 (2025) — 게이지 눈금
+export const QUARTILES = {
+  opMargin: { q1: -8.0, median: 2.4, q3: 9.1 },
+  debtRatio: { q1: 27.4, median: 116.1, q3: 713.3 },
+};
+
+// SRC: 코스피 12개월 선행 PER — 반도체 약 4~6배, 반도체 제외 약 8~13배, 10년 평균 약 10배
+// (미래에셋증권·현대차증권·신한투자증권 리포트, 2026). PBR 반도체 제외 약 1.0~1.2배
+// 게임에서는 중간값을 쓴다
+export const VALUATION = {
+  per: { semi: 6, default: 10 },
+  pbr: 1.1,
+};
+
+// SRC: 무보증 회사채 3년물 금리 (뉴스토마토·머니투데이·딜사이트, 2026)
+// 게임 금리 = 기준금리 + 가산금리. 기준금리 3.0% (딜사이트 2026.10 기사 기준)
+export const BASE_RATE = 3.0;
+export const RATINGS = [
+  { grade: 'AA', spread: 1.4, bond: true },   // AA- 약 4.4%
+  { grade: 'A', spread: 2.2, bond: true },    // A0 약 5.0%
+  { grade: 'BBB', spread: 5.8, bond: true },  // BBB+ 7.8% ~ BBB- 10.1%
+  { grade: 'BB', spread: 9.0, bond: false },  // TEMP: 금리 자료 없음, 회사채 발행 불가
+  { grade: 'B', spread: null, bond: false },  // 신규 조달 불가
+];
+
+// SRC: 법인세 최고세율 25% (2025년 개정, 2026년 시행) — 게임에서는 단순화해 일괄 적용
+export const TAX_RATE = 0.25;
+
+// TEMP: 게임 설정값
+export const TEMP = {
+  startCap: 29.0,         // 시작 시총(조원) — 순위표 20위권 (업종별 차등 여부 결정 대기)
+  startShare: 15,         // 시작 시장점유율(%)
+  cashToAssets: 0.10,     // 시작 현금 / 총자산
+  sharesOut: 2.9e8,       // 발행주식수 (시작 주가 10만원이 되도록)
+  minCashToAssets: 0.04,  // 현금이 총자산의 이 비율 아래로 떨어지면 자금 조달 안건
+  retireAge: 70,
+  startAge: { owner: 45, hired: 55, insider: 57 },
+};
+
+export const ORIGINS = {
+  owner: {
+    name: '오너 일가', desc: '3세 경영인. 이사회는 내 편이지만 소액주주의 시선이 차갑다.',
+    // TEMP: 시작 게이지(0~100)와 우호 지분(%)
+    gauges: { shareholder: 45, board: 75, morale: 50, reputation: 40 }, friendlyStake: 22,
+  },
+  hired: {
+    name: '외부 영입', desc: '시장이 기대하는 전문경영인. 지분이 없어 대주주 눈 밖에 나면 끝.',
+    gauges: { shareholder: 65, board: 50, morale: 45, reputation: 60 }, friendlyStake: 0,
+  },
+  insider: {
+    name: '사원 출신', desc: '평사원에서 대표까지. 직원들은 믿지만, 시장은 아직 모른다.',
+    gauges: { shareholder: 45, board: 55, morale: 75, reputation: 55 }, friendlyStake: 0,
+  },
+};

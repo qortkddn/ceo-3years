@@ -1,0 +1,402 @@
+// 계산 엔진 — 화면과 분리된 순수 로직 (Node 테스트에서도 그대로 실행)
+// 단위: 금액은 조원
+import {
+  RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS,
+} from '../data/market.js';
+import { EVENTS, SHOCKS } from '../data/events.js';
+
+// ---------- 난수 (시드 고정) ----------
+export function hashSeed(str) {
+  let h = 1779033703 ^ str.length;
+  for (let i = 0; i < str.length; i++) {
+    h = Math.imul(h ^ str.charCodeAt(i), 3432918353);
+    h = (h << 13) | (h >>> 19);
+  }
+  return h >>> 0;
+}
+export function rand(s) {
+  // mulberry32 — 상태를 s.rng 에 저장해 저장/불러오기 후에도 같은 흐름
+  let t = (s.rng = (s.rng + 0x6d2b79f5) >>> 0);
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+}
+const gauss = (s) => {
+  const u = Math.max(rand(s), 1e-9), v = rand(s);
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+};
+const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
+const pick = (s, arr) => arr[Math.floor(rand(s) * arr.length)];
+
+export function randomSeed() {
+  const c = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let out = '';
+  for (let i = 0; i < 8; i++) out += c[Math.floor(Math.random() * c.length)];
+  return out.slice(0, 4) + '-' + out.slice(4);
+}
+
+// ---------- 새 게임 ----------
+export function newGame({ name, origin, seed }) {
+  const s = { v: 1, seed, rng: hashSeed(seed) };
+  const keys = Object.keys(INDUSTRIES);
+  const industry = pick(s, keys);
+  const ind = INDUSTRIES[industry];
+  const per = VALUATION.per[industry] ?? VALUATION.per.default;
+
+  // 재무상태표 (업종 부채비율·차입금의존도) — 시총과 PBR로 자본을 정한다
+  const cap = TEMP.startCap;
+  const equity = cap / VALUATION.pbr;
+  const liab = equity * ind.debtRatio / 100;
+  const assets = equity + liab;
+  const borrowings = assets * ind.borrowDep / 100;
+  const cash = assets * TEMP.cashToAssets;
+  // 손익: 시총 ÷ PER = 순이익 → 세전이익 → (+이자) → 영업이익 ÷ 업종 영업이익률 = 매출
+  const net = cap / per;
+  const pretax = net / (1 - TAX_RATE);
+  const interest = borrowings * (BASE_RATE + RATINGS[0].spread) / 100;
+  const revenue = (pretax + interest) / (ind.margin3y[2] / 100);
+
+  const m = ind.margin3y;
+  const base = (m[0] + m[1] + m[2]) / 3;
+  const amp = (Math.max(...m) - Math.min(...m)) / 2;
+
+  Object.assign(s, {
+    name, origin, industry, company: COMPANY_NAMES[industry],
+    age: TEMP.startAge[origin], year: 2027, mon: 4, // 3월 주총에서 선임 → 4월부터 경영
+    month: 0, term: 1, termMonth: 0,
+    fin: { cash, otherAssets: assets - cash, borrowings, otherLiab: liab - borrowings, equity, inflated: 0 },
+    marketSize: revenue / (TEMP.startShare / 100), share: TEMP.startShare,
+    marginBase: base, cycle: m[2] - base, amp, mods: [],
+    baseRate: BASE_RATE, rating: 0,
+    g: { ...ORIGINS[origin].gauges }, risk: 0,
+    sentiment: 0, cap, startCap: cap, termStartCap: cap, bestRank: 99,
+    q: { rev: 0, op: 0, net: 0 }, lastQ: null, y: blankYear(), lastY: null,
+    nets: [], caps: [cap],
+    flags: {}, later: [], used: [], log: [],
+    phase: 'play', pending: [], ended: null,
+  });
+  s.bestRank = rankOf(s);
+  addLog(s, `${ind.name} 기업의 대표이사로 선임됐다.`, true);
+  return s;
+}
+export const COMPANY_NAMES = { semi: '새빛반도체', auto: '한누리모터스', retail: '모두리테일', it: '이음플랫폼', consumer: '바른생활' };
+const blankYear = () => ({ rev: 0, op: 0, interest: 0, pretax: 0, tax: 0, net: 0, months: 0 });
+
+// ---------- 파생 값 ----------
+export const ind = (s) => INDUSTRIES[s.industry];
+export const rateOf = (s) => {
+  const r = RATINGS[s.rating];
+  return r.spread == null ? null : s.baseRate + r.spread;
+};
+export const assetsOf = (s) => s.fin.cash + s.fin.otherAssets;
+export const liabOf = (s) => s.fin.borrowings + s.fin.otherLiab;
+export const debtRatio = (s) => (s.fin.equity > 0 ? liabOf(s) / s.fin.equity * 100 : Infinity);
+export const priceOf = (s) => Math.round(s.cap * 1e12 / TEMP.sharesOut);
+export const margin = (s) => s.marginBase + s.cycle + s.mods.reduce((a, x) => a + x.pp, 0) + (s.g.morale - 50) / 100;
+export const annualRevenue = (s) => s.marketSize * s.share / 100;
+export function rankOf(s) {
+  return RIVALS.filter((r) => r.cap > s.cap).length + 1;
+}
+export function rankTable(s) {
+  const all = RIVALS.map((r) => ({ ...r, me: false })).concat([{ name: s.company, cap: s.cap, me: true }]);
+  return all.sort((a, b) => b.cap - a.cap);
+}
+export function calendar(s) { return { year: s.year, mon: s.mon }; }
+
+function addLog(s, text, notable = false) {
+  s.log.push({ y: s.year, m: s.mon, text, notable });
+}
+
+// ---------- 한 달 진행 ----------
+export function stepMonth(s) {
+  if (s.ended) return;
+  s.month++; s.termMonth++;
+  s.mon++; if (s.mon > 12) { s.mon = 1; s.year++; }
+  if (s.month % 12 === 0) s.age++;
+
+  // 업황: 평균으로 돌아가려는 힘 + 무작위 충격
+  const vol = Math.max(0.05, s.amp / 6);
+  s.cycle = clamp(s.cycle * 0.93 + gauss(s) * vol, -s.amp * 1.2, s.amp * 1.2);
+  s.marketSize *= 1 + ind(s).growth / 100 / 12;
+  s.mods = s.mods.filter((x) => x.until >= s.month);
+
+  // 손익
+  const rev = annualRevenue(s) / 12;
+  const op = rev * margin(s) / 100;
+  const rate = rateOf(s) ?? (s.baseRate + 12);
+  const interest = s.fin.borrowings * rate / 100 / 12;
+  const pretax = op - interest;
+  const tax = Math.max(0, pretax) * TAX_RATE;
+  const net = pretax - tax;
+  s.fin.cash += net;
+  s.fin.equity += net;
+  for (const [k, v] of Object.entries({ rev, op, interest, pretax, tax, net })) s.y[k] += v;
+  s.y.months++;
+  s.q.rev += rev; s.q.op += op; s.q.net += net;
+  s.nets.push(net); if (s.nets.length > 12) s.nets.shift();
+
+  // 게이지는 천천히 50으로 돌아간다
+  for (const k of Object.keys(s.g)) s.g[k] = clamp(s.g[k] + (50 - s.g[k]) * 0.01, 0, 100);
+  s.sentiment *= 0.85;
+  s.risk *= 0.995;
+
+  // 예약된 효과
+  const due = s.later.filter((x) => x.at <= s.month);
+  s.later = s.later.filter((x) => x.at > s.month);
+  for (const d of due) {
+    const ok = d.chance == null || rand(s) < d.chance;
+    if (ok) { applyEffects(s, d.effects); s.pending.push({ type: 'news', title: '소식', text: d.text }); addLog(s, d.text, true); }
+    else if (d.fail) { s.pending.push({ type: 'news', title: '소식', text: d.fail }); addLog(s, d.fail); }
+  }
+
+  updateCap(s);
+
+  // 분기 보고 (3·6·9·12월)
+  if (s.mon % 3 === 0) quarterReport(s);
+  // 신용등급 (6·12월)
+  if (s.mon === 6 || s.mon === 12) ratingReview(s);
+  // 결산·감사 (12월)
+  if (s.mon === 12) yearEnd(s);
+
+  // 자금 부족
+  const minCash = assetsOf(s) * TEMP.minCashToAssets;
+  if (s.fin.cash < minCash && !s.pending.some((p) => p.type === 'funding')) {
+    if (s.fin.cash < 0 && fundingOptions(s).length === 0) return endGame(s, 'bankrupt');
+    s.pending.push({ type: 'funding' });
+  }
+  if (s.fin.cash < -annualRevenue(s) / 12 * 3) return endGame(s, 'bankrupt');
+
+  // 나이
+  if (s.age >= TEMP.retireAge) { s.pending.push({ type: 'news', title: '은퇴', text: `${s.age}세. 이제 물러날 때가 됐다.` }); return endGame(s, 'age'); }
+  // 임기 만료
+  if (s.termMonth >= 36) s.pending.push({ type: 'vote' });
+}
+
+function updateCap(s) {
+  const per = VALUATION.per[s.industry] ?? VALUATION.per.default;
+  const ttm = s.nets.reduce((a, b) => a + b, 0) * (12 / Math.max(1, s.nets.length));
+  const fair = ttm > 0 ? ttm * per : Math.max(0.5, s.fin.equity * VALUATION.pbr * 0.6);
+  const mood = 1 + (s.g.shareholder - 50) / 250 + (s.g.reputation - 50) / 500 + s.sentiment / 100;
+  const target = Math.max(0.3, fair * mood);
+  s.cap = Math.max(0.3, s.cap + (target - s.cap) * 0.25 + s.cap * gauss(s) * 0.025);
+  s.caps.push(s.cap); if (s.caps.length > 60) s.caps.shift();
+  s.bestRank = Math.min(s.bestRank, rankOf(s));
+}
+
+// ---------- 정기 이벤트 ----------
+function quarterReport(s) {
+  const q = { ...s.q, quarter: s.mon / 3, year: s.year };
+  const expect = s.lastQ ? s.lastQ.op * (1 + ind(s).growth / 400) : q.op;
+  const surprise = expect !== 0 ? (q.op - expect) / Math.abs(expect) * 100 : 0;
+  q.expect = expect; q.surprise = surprise;
+  s.sentiment += clamp(surprise * 0.4, -8, 8);
+  s.g.shareholder = clamp(s.g.shareholder + clamp(surprise * 0.25, -6, 6), 0, 100);
+  s.pending.push({ type: 'quarter', q, review: s.mon !== 12 && s.risk > 70 });
+  s.lastQ = q;
+  s.q = { rev: 0, op: 0, net: 0 };
+  s.pending.push({ type: 'return' });
+}
+
+function ratingReview(s) {
+  const coverage = s.y.interest > 0 ? s.y.op / s.y.interest : 99;
+  const dr = debtRatio(s);
+  const base = ind(s).debtRatio;
+  let score = 0;
+  if (dr > base * 2) score--; if (dr > base * 3) score--;
+  if (dr < base) score++;
+  if (coverage < 1) score -= 2; else if (coverage < 3) score--; else if (coverage > 8) score++;
+  if (s.fin.cash < 0) score--;
+  const before = s.rating;
+  if (score <= -2) s.rating = Math.min(RATINGS.length - 1, s.rating + 1);
+  else if (score >= 2) s.rating = Math.max(0, s.rating - 1);
+  if (s.rating !== before) {
+    const up = s.rating < before;
+    s.sentiment += up ? 4 : -6;
+    const text = `신용평가사가 등급을 ${RATINGS[before].grade} → ${RATINGS[s.rating].grade}로 ${up ? '올렸다' : '내렸다'}.`;
+    s.pending.push({ type: 'news', title: '신용등급 ' + (up ? '상향' : '하향'), text });
+    addLog(s, text, !up);
+  }
+}
+
+function yearEnd(s) {
+  const fsBefore = snapshotFS(s);
+  let opinion = '적정', restated = 0;
+  const p = clamp(s.risk / 100, 0, 0.9);
+  if (s.fin.inflated > 0 && rand(s) < p) {
+    restated = s.fin.inflated;
+    s.fin.otherAssets -= restated; s.fin.equity -= restated; s.y.op -= restated; s.y.net -= restated;
+    opinion = s.risk >= 80 ? '부적정' : s.risk >= 40 ? '한정' : '적정';
+    s.fin.inflated = 0;
+    s.g.shareholder = clamp(s.g.shareholder - 15, 0, 100);
+    s.g.reputation = clamp(s.g.reputation - 15, 0, 100);
+    s.sentiment -= opinion === '적정' ? 6 : 15;
+    addLog(s, `외부감사에서 회계 처리가 적발돼 이익을 ${fmt(restated)} 깎는 수정을 했다. 감사의견: ${opinion}.`, true);
+    s.risk = 0;
+  }
+  s.flags.lastOpinion = opinion;
+  if (opinion !== '적정') s.flags.badOpinion = opinion;
+  s.pending.push({ type: 'yearEnd', year: s.year, fs: snapshotFS(s), fsBefore: restated ? fsBefore : null, restated, opinion, prev: s.lastY });
+  s.lastY = snapshotFS(s);
+  s.y = blankYear();
+}
+
+export function snapshotFS(s) {
+  return {
+    year: s.year, months: s.y.months,
+    bs: { cash: s.fin.cash, otherAssets: s.fin.otherAssets, assets: assetsOf(s), borrowings: s.fin.borrowings, otherLiab: s.fin.otherLiab, liab: liabOf(s), equity: s.fin.equity },
+    is: { rev: s.y.rev, op: s.y.op, interest: s.y.interest, pretax: s.y.pretax, tax: s.y.tax, net: s.y.net },
+  };
+}
+
+// ---------- 효과 적용 ----------
+export function applyEffects(s, e = {}) {
+  const R = annualRevenue(s);
+  if (e.cash) {
+    const x = R * e.cash / 100;
+    s.fin.cash += x;
+    if (e.asset) s.fin.otherAssets += R * e.asset / 100;  // 현금 → 설비·지분 (자본 변화 없음)
+    else if (x < 0) s.fin.equity += x;                    // 비용 지출 → 자본 감소
+    else s.fin.otherAssets -= x;                          // 자산 매각 → 장부가로 처분
+  }
+  if (e.issueEquity) { s.fin.otherAssets += R * e.issueEquity / 100; s.fin.equity += R * e.issueEquity / 100; }
+  if (e.buyback) { const x = R * e.buyback / 100; s.fin.cash -= x; s.fin.equity -= x; }
+  if (e.share) s.share = clamp(s.share + e.share, 1, 60);
+  if (e.margin) s.mods.push({ pp: e.margin.pp, until: s.month + e.margin.months });
+  if (e.sentiment) s.sentiment += e.sentiment;
+  if (e.cycle) s.cycle -= s.amp * Math.abs(e.cycle);
+  if (e.baseRate) s.baseRate += e.baseRate;
+  for (const k of ['shareholder', 'board', 'morale', 'reputation']) if (e[k]) s.g[k] = clamp(s.g[k] + e[k], 0, 100);
+  if (e.risk) s.risk = clamp(s.risk + e.risk, 0, 100);
+  if (e.inflate) {
+    const x = R * e.inflate / 100;
+    s.fin.inflated += x; s.fin.otherAssets += x; s.fin.equity += x; s.y.op += x; s.y.net += x; s.q.op += x;
+  }
+  if (e.later) for (const l of e.later) s.later.push({ ...l, at: s.month + l.after });
+}
+
+// ---------- 사건 ----------
+export function drawEvent(s) {
+  if (rand(s) < 0.12) {
+    const pool = SHOCKS.filter((x) => !x.industries || x.industries.includes(s.industry));
+    const sh = pick(s, pool);
+    applyEffects(s, sh.effects);
+    addLog(s, sh.text);
+    return { shock: true, ...sh };
+  }
+  const pool = EVENTS.filter((e) =>
+    !s.used.includes(e.id) &&
+    (!e.industries || e.industries.includes(s.industry)) &&
+    (!e.requires || s.flags[e.requires]) &&
+    (!e.months || e.months.includes(s.mon)));
+  if (!pool.length) return null;
+  // 업종 전용 사건은 조금 더 자주
+  const weighted = pool.flatMap((e) => (e.industries ? [e, e] : [e]));
+  const ev = pick(s, weighted);
+  s.used.push(ev.id);
+  if (ev.onShow) applyEffects(s, ev.onShow);
+  return ev;
+}
+export function visibleChoices(s, ev) {
+  return ev.choices.filter((c) => !c.only || c.only === s.origin);
+}
+export function choose(s, ev, choice) {
+  if (choice.borrow) borrowRaw(s, annualRevenue(s) * choice.borrow / 100);
+  applyEffects(s, choice.effects);
+  if (choice.sets) s.flags[choice.sets] = true;
+  addLog(s, `「${ev.title}」 — ${choice.label}.`, ev.kind === 'big' || ev.kind === 'politics');
+}
+
+// ---------- 자금 조달 ----------
+export function fundingOptions(s) {
+  const r = RATINGS[s.rating];
+  // 목표 현금(총자산의 일정 비율)까지 채우는 금액
+  const amt = Math.max(assetsOf(s) * TEMP.cashToAssets - s.fin.cash, assetsOf(s) * 0.02);
+  const out = [];
+  if (r.spread != null) {
+    out.push({ id: 'bank', label: '은행 대출', amt, rate: rateOf(s) + 0.3 });
+    if (r.bond) out.push({ id: 'bond', label: '회사채 발행', amt: amt * 1.5, rate: rateOf(s) });
+    out.push({ id: 'cp', label: '기업어음(CP)', amt: amt * 0.6, rate: rateOf(s) - 0.2 });
+  }
+  if (s.fin.otherAssets > amt) out.push({ id: 'sell', label: '자산 매각', amt: amt * 0.8, rate: null });
+  return out;
+}
+function borrowRaw(s, x) { s.fin.cash += x; s.fin.borrowings += x; }
+export function fund(s, id) {
+  const o = fundingOptions(s).find((x) => x.id === id);
+  if (!o) return;
+  if (id === 'sell') { s.fin.otherAssets -= o.amt / 0.8; s.fin.cash += o.amt; s.fin.equity -= o.amt / 0.8 - o.amt; s.share = clamp(s.share - 1, 1, 60); }
+  else borrowRaw(s, o.amt);
+  addLog(s, `${o.label}로 ${fmt(o.amt)}을 조달했다.`, id === 'sell');
+}
+
+// ---------- 주주환원 ----------
+export function shareholderReturn(s, kind) {
+  const ttm = Math.max(0, s.nets.reduce((a, b) => a + b, 0));
+  if (kind === 'div') { const x = ttm * 0.25 / 4; s.fin.cash -= x; s.fin.equity -= x; s.g.shareholder = clamp(s.g.shareholder + 2, 0, 100); }
+  if (kind === 'divUp') { const x = ttm * 0.45 / 4; s.fin.cash -= x; s.fin.equity -= x; s.g.shareholder = clamp(s.g.shareholder + 5, 0, 100); s.sentiment += 2; }
+  if (kind === 'buyback') { const x = ttm * 0.3 / 4; s.fin.cash -= x; s.fin.equity -= x; s.sentiment += 4; s.g.shareholder = clamp(s.g.shareholder + 3, 0, 100); }
+  if (kind === 'none') { s.g.shareholder = clamp(s.g.shareholder - 3, 0, 100); }
+}
+
+// ---------- 연임 주총 ----------
+export function vote(s) {
+  const o = ORIGINS[s.origin];
+  const friendly = o.friendlyStake;
+  const bigHolder = s.origin === 'owner' ? 0 : 30;                 // TEMP: 대주주 지분
+  const bigYes = s.g.board >= 55;
+  const rest = 100 - friendly - bigHolder;
+  const priceChg = s.cap / s.termStartCap - 1;
+  let rate = 0.0 + 0.45 * s.g.shareholder / 100 + clamp(priceChg, -0.5, 0.5) * 0.6 + 0.15 * s.g.reputation / 100;
+  if (s.flags.lastOpinion && s.flags.lastOpinion !== '적정') rate -= 0.2;
+  rate = clamp(rate, 0.05, 0.95);
+  const yes = friendly + (bigYes ? bigHolder : 0) + rest * rate;
+  const pass = yes > 50;
+  return { yes, pass, bigYes, priceChg, friendly, bigHolder, rate };
+}
+export function resolveVote(s, result) {
+  s.pending = s.pending.filter((p) => p.type !== 'vote');
+  if (!result.pass) {
+    addLog(s, `연임 주총에서 찬성 ${result.yes.toFixed(1)}%로 연임안이 부결됐다.`, true);
+    return endGame(s, 'voted');
+  }
+  s.term++; s.termMonth = 0; s.termStartCap = s.cap;
+  addLog(s, `찬성 ${result.yes.toFixed(1)}%로 ${s.term}기 연임에 성공했다.`, true);
+}
+
+// ---------- 은퇴·종료 ----------
+export function retire(s) { addLog(s, '스스로 물러나기로 했다.', true); endGame(s, 'retire'); }
+
+export function endGame(s, how) {
+  if (s.ended) return;
+  s.ended = { how, title: titleOf(s, how), story: storyOf(s, how), rank: rankOf(s), bestRank: s.bestRank };
+  s.phase = 'ended';
+}
+function titleOf(s, how) {
+  if (how === 'bankrupt') return '부도를 낸 CEO';
+  const bad = s.flags.badOpinion;
+  if (how === 'voted') return bad ? '분식의 끝은 주총장' : (s.term === 1 ? '단임으로 끝난 CEO' : `${s.term}기에서 멈춘 CEO`);
+  const r = s.bestRank;
+  if (r === 1) return '시총 1위, 전설의 CEO';
+  if (r <= 3) return '재계의 거인';
+  if (r <= 10) return '10대 기업을 만든 CEO';
+  if (s.origin === 'insider' && s.term >= 2) return '샐러리맨 신화';
+  return how === 'age' ? '끝까지 자리를 지킨 CEO' : '박수 받으며 떠난 CEO';
+}
+function storyOf(s, how) {
+  const o = ORIGINS[s.origin];
+  const first = `${ind(s).name} 기업에 ${o.name} 대표로 취임했다.`;
+  const notable = s.log.filter((x) => x.notable).slice(1);
+  const pickN = notable.length <= 4 ? notable : [notable[0], notable[Math.floor(notable.length / 3)], notable[Math.floor(notable.length * 2 / 3)], notable[notable.length - 1]];
+  const end = { bankrupt: '결국 회사는 부도를 맞았다.', voted: '주주들은 그를 다시 선택하지 않았다.', retire: '그는 스스로 물러났다.', age: `${s.age}세, 은퇴했다.` }[how];
+  return [first, ...pickN.map((x) => x.text), end];
+}
+
+// ---------- 표시용 ----------
+export function fmt(x) {
+  const neg = x < 0; const v = Math.abs(x);
+  let t;
+  if (v >= 1) t = (v >= 100 ? Math.round(v).toLocaleString('ko-KR') : v.toFixed(1)) + '조';
+  else t = Math.round(v * 10000).toLocaleString('ko-KR') + '억';
+  return (neg ? '-' : '') + t;
+}
+export function turnMonths(s) { return s.term === 1 ? 1 : 3; }

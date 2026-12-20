@@ -1,0 +1,91 @@
+// node --test tests/
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as E from '../js/engine.js';
+
+const close = (a, b, eps = 1e-6) => Math.abs(a - b) < eps * Math.max(1, Math.abs(a), Math.abs(b));
+
+// 가상 플레이어: 매 턴 무작위로 고른다
+function autoplay(seed, origin, maxTurns = 400) {
+  const s = E.newGame({ name: '테스트', origin, seed });
+  const checks = [];
+  for (let t = 0; t < maxTurns && !s.ended; t++) {
+    for (let i = 0; i < E.turnMonths(s) && !s.ended; i++) E.stepMonth(s);
+    while (s.pending.length && !s.ended) {
+      const p = s.pending.shift();
+      if (p.type === 'funding') { const o = E.fundingOptions(s); if (o.length) E.fund(s, o[0].id); }
+      if (p.type === 'return') E.shareholderReturn(s, ['div', 'divUp', 'buyback', 'none'][Math.floor(E.rand(s) * 4)]);
+      if (p.type === 'vote') E.resolveVote(s, E.vote(s));
+    }
+    if (s.ended) break;
+    const ev = E.drawEvent(s);
+    if (ev && !ev.shock) { const cs = E.visibleChoices(s, ev); E.choose(s, ev, cs[Math.floor(E.rand(s) * cs.length)]); }
+    checks.push(E.assetsOf(s) - E.liabOf(s) - s.fin.equity);
+  }
+  return { s, checks };
+}
+
+test('재무상태표 항등식: 자산 = 부채 + 자본 (모든 턴)', () => {
+  for (const origin of ['owner', 'hired', 'insider']) {
+    for (let i = 0; i < 30; i++) {
+      const { checks } = autoplay(`T-${origin}-${i}`, origin);
+      for (const c of checks) assert.ok(Math.abs(c) < 1e-6, `차이 ${c}`);
+    }
+  }
+});
+
+test('같은 시드는 같은 시작 조건', () => {
+  const a = E.newGame({ name: 'a', origin: 'hired', seed: 'ABCD-1234' });
+  const b = E.newGame({ name: 'b', origin: 'hired', seed: 'ABCD-1234' });
+  assert.equal(a.industry, b.industry);
+  assert.ok(close(a.fin.cash, b.fin.cash));
+});
+
+test('시작 시총은 순위표 20위권', () => {
+  const s = E.newGame({ name: 'x', origin: 'owner', seed: 'RANK-0001' });
+  assert.ok(E.rankOf(s) >= 19 && E.rankOf(s) <= 21, `순위 ${E.rankOf(s)}`);
+});
+
+test('시작 부채비율 = 업종 통계값', () => {
+  const s = E.newGame({ name: 'x', origin: 'owner', seed: 'DEBT-0001' });
+  assert.ok(close(E.debtRatio(s), E.ind(s).debtRatio));
+});
+
+test('차입하면 부채비율이 오르고 현금이 늘어난다', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'BORR-0001' });
+  const dr = E.debtRatio(s), cash = s.fin.cash;
+  E.fund(s, 'bank');
+  assert.ok(E.debtRatio(s) > dr);
+  assert.ok(s.fin.cash > cash);
+});
+
+test('부풀린 이익은 감사에서 적발되면 자본에서 되돌려진다', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'AUDT-0001' });
+  E.applyEffects(s, { inflate: 1, risk: 100 });
+  assert.ok(s.fin.inflated > 0);
+  while (s.mon !== 12) E.stepMonth(s);
+  const ye = s.pending.find((p) => p.type === 'yearEnd');
+  assert.ok(ye.restated > 0, '적발돼야 함');
+  assert.equal(s.fin.inflated, 0);
+  assert.ok(ye.fsBefore.bs.equity > ye.fs.bs.equity);
+});
+
+test('70세가 되면 은퇴 엔딩', () => {
+  const s = E.newGame({ name: 'x', origin: 'insider', seed: 'AGE-0001' });
+  s.age = 69; s.month = 11; // 다음 달이 12개월째 → 나이 +1
+  E.stepMonth(s);
+  assert.equal(s.ended?.how, 'age');
+});
+
+test('무작위 플레이 3천 판: 모두 끝나고 엔딩이 한 종류로 쏠리지 않는다 (참고 출력)', () => {
+  const tally = {};
+  let terms = 0;
+  for (let i = 0; i < 3000; i++) {
+    const origin = ['owner', 'hired', 'insider'][i % 3];
+    const { s } = autoplay(`SIM-${i}`, origin, 2000);
+    assert.ok(s.ended, '게임이 끝나야 함');
+    tally[s.ended.how] = (tally[s.ended.how] || 0) + 1;
+    terms += s.term;
+  }
+  console.log('엔딩 분포', tally, '평균 임기 수', (terms / 3000).toFixed(2));
+});
