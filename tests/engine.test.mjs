@@ -223,3 +223,28 @@ test('정기주총에서 사내이사는 비우호로 바뀌지 않는다', () =
     assert.ok(s.board.filter((d) => d.kind === 'inside').every((d) => d.stance !== 'H' || d.ends <= 2028));
   }
 });
+
+test('첫해 결산은 취임 시점 재무상태표와 비교한다', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'OPEN-1' });
+  while (s.mon !== 12) { E.stepMonth(s); }
+  const ye = s.pending.find((p) => p.type === 'yearEnd');
+  assert.ok(ye.prev && ye.prev.opening);
+});
+
+test('비서실장 교체: 12개월 대기, 경질은 반발, 재무통+회계 꼼수는 폭로 위험', () => {
+  const adv = { type: 'finance', name: '김가', age: 50, bio: '', phrase: '' };
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'HR-1', advisor: adv });
+  assert.equal(E.canReplaceAdvisor(s), false);
+  for (let i = 0; i < 12; i++) { E.stepMonth(s); s.pending = []; }
+  assert.equal(E.canReplaceAdvisor(s), true);
+  s.risk = 80;
+  let leaks = 0;
+  for (let k = 0; k < 40; k++) {
+    const t = JSON.parse(JSON.stringify(s)); t.rng = E.hashSeed('L' + k);
+    const m0 = t.g.morale;
+    E.replaceAdvisor(t, { type: 'principle', name: '이나', age: 55, bio: '', phrase: '' }, 'fire');
+    assert.ok(t.g.morale < m0);
+    if (t.later.some((l) => l.from === '비서실장 경질')) leaks++;
+  }
+  assert.ok(leaks > 5 && leaks < 35, `폭로 예약 ${leaks}/40`);
+});

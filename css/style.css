@@ -215,3 +215,16 @@ button.chip[aria-pressed="true"] { background: var(--accent-soft); color: var(--
 .tags .rec { display: inline-block; }
 .need { display: inline-block; margin-bottom: 4px; font-size: 11px; font-weight: 800; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 2px 8px; }
 .stamp.no { border-color: var(--down); color: var(--down); }
+
+/* 게이지 수준 */
+.mind .label.between { display: flex; }
+.lv { font-size: 12px; font-weight: 800; }
+.lv.l1 { color: #dc2626; } .lv.l2 { color: #f97316; } .lv.l3 { color: var(--sub); } .lv.l4 { color: #0d9488; } .lv.l5 { color: #059669; }
+/* 재무제표 증감 */
+table.fs td.up { color: var(--up); } table.fs td.down { color: var(--down); }
+table.fs th:nth-child(3), table.fs td:nth-child(3) { font-size: 13px; }
+/* 인사 */
+.sheetwrap > .card { margin-bottom: 10px; }
+.tag2 { font-size: 12px; font-weight: 800; color: var(--accent); background: var(--accent-soft); border-radius: 999px; padding: 3px 9px; }
+.warn { margin: 10px 0 0; padding-left: 18px; font-size: 14px; color: #92400e; }
+.warn li { margin: 3px 0; }
