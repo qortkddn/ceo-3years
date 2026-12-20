@@ -2,9 +2,9 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-} from '../data/market.js?v=20261220d';
-import { EVENTS, SHOCKS } from '../data/events.js?v=20261220d';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261220d';
+} from '../data/market.js?v=20261220e';
+import { EVENTS, SHOCKS } from '../data/events.js?v=20261220e';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261220e';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -78,6 +78,7 @@ export function newGame({ name, origin, seed, industry: chosen = 'random', advis
     phase: 'play', pending: [], ended: null,
   });
   s.bestRank = rankOf(s);
+  initBoard(s);
   addLog(s, `${ind.name} 기업의 대표이사로 선임됐다.`, true);
   return s;
 }
@@ -166,6 +167,8 @@ export function stepMonth(s) {
 
   updateCap(s);
 
+  // 정기주총 (3월)
+  if (s.mon === 3) agm(s);
   // 분기 보고 (3·6·9·12월)
   if (s.mon % 3 === 0) quarterReport(s);
   // 신용등급 (6·12월)
@@ -437,6 +440,7 @@ export function endGame(s, how) {
 }
 function titleOf(s, how) {
   if (how === 'bankrupt') return '부도를 낸 CEO';
+  if (how === 'fired') return '이사회에서 해임된 CEO';
   const bad = s.flags.badOpinion;
   if (how === 'voted') return bad ? '분식의 끝은 주총장' : (s.term === 1 ? '단임으로 끝난 CEO' : `${s.term}기에서 멈춘 CEO`);
   const r = s.bestRank;
@@ -452,7 +456,7 @@ function storyOf(s, how) {
   const first = `${ind(s).name} 기업에 ${o.name} 대표로 취임했다.`;
   const notable = s.log.filter((x) => x.notable).slice(1);
   const pickN = notable.length <= 4 ? notable : [notable[0], notable[Math.floor(notable.length / 3)], notable[Math.floor(notable.length * 2 / 3)], notable[notable.length - 1]];
-  const end = { bankrupt: '결국 회사는 부도를 맞았다.', voted: '주주들은 그를 다시 선택하지 않았다.', retire: '그는 스스로 물러났다.', age: `${s.age}세, 은퇴했다.` }[how];
+  const end = { bankrupt: '결국 회사는 부도를 맞았다.', voted: '주주들은 그를 다시 선택하지 않았다.', fired: '이사회는 그를 대표이사 자리에서 끌어내렸다.', retire: '그는 스스로 물러났다.', age: `${s.age}세, 은퇴했다.` }[how];
   return [first, ...pickN.map((x) => x.text), end];
 }
 
@@ -504,7 +508,8 @@ export function recommend(s, ev, choices) {
   const T = ADVISOR_TYPES[s.advisor.type];
   const scored = choices.map((c, i) => {
     const f = features(c);
-    const score = Object.entries(T.w).reduce((a, [k, w]) => a + w * f[k], 0);
+    let score = Object.entries(T.w).reduce((a, [k, w]) => a + w * f[k], 0);
+    if (s.board && boardNeed(s, ev, c) && passChance(s, ev, c) < 0.5) score -= 50; // 이사회에서 막힐 안은 권하지 않는다
     return { i, f, score };
   });
   const best = scored.reduce((a, b) => (b.score > a.score ? b : a));
@@ -529,4 +534,127 @@ export function routinePick(s, kind, ids) {
   const p = ROUTINE_PICKS[s.advisor.type][kind];
   if (kind === 'return') return p;
   return p.find((id) => ids.includes(id)) ?? null;
+}
+
+// ---------- 이사회 (9석: 독립이사 5 + 사내이사 4) ----------
+// 상법 제393조: 중요한 자산의 처분·양도, 대규모 재산의 차입 등은 이사회 결의 (과반 출석, 출석 과반 찬성)
+// 상법 제398조: 이사·주요주주 등과 회사의 거래는 이사 3분의 2 이상 승인
+// 성향: F 우호 · N 중립 · H 비우호. 시작 구성·확률은 전부 TEMP
+const START_BOARD = { owner: { F: 5, H: 1 }, hired: { F: 2, H: 1 }, insider: { F: 3, H: 1 } };
+export function initBoard(s) {
+  const base = START_BOARD[s.origin];
+  let F = clamp(base.F + Math.floor(rand(s) * 3) - 1, 1, 7);
+  let H = clamp(base.H + (rand(s) < 0.35 ? 1 : 0), 0, 3);
+  const seats = [];
+  for (let i = 0; i < 9; i++) {
+    const stance = i < F ? 'F' : i < F + H ? 'H' : 'N';
+    seats.push({ kind: i % 9 < 5 ? 'indep' : 'inside', stance, ends: s.year + 1 + (i % 3) });
+  }
+  // 섞기 (사내/독립 위치와 성향이 고정되지 않게)
+  for (let i = seats.length - 1; i > 0; i--) { const j = Math.floor(rand(s) * (i + 1)); [seats[i].stance, seats[j].stance] = [seats[j].stance, seats[i].stance]; }
+  s.board = seats;
+}
+export const boardCount = (s) => (s.board || []).reduce((a, x) => (a[x.stance]++, a), { F: 0, N: 0, H: 0 });
+
+// 이 선택지가 이사회 결의를 거쳐야 하는가
+export function boardNeed(s, ev, c) {
+  const e = c.effects || {};
+  if (ev.id === 'C5' && /몰아/.test(c.label)) return { quorum: 'twoThirds', law: '상법 제398조 — 주요주주 등과의 거래, 이사 3분의 2 이상 승인' };
+  // 실제로 돈·자산이 크게 움직이는 실행 안건만 (아무것도 안 하는 선택은 표결 대상 아님)
+  const big = c.borrow || e.issueEquity || (e.asset && e.asset >= 2) || (e.cash && Math.abs(e.cash) >= 1.5) || e.buyback || (e.share && Math.abs(e.share) >= 2 && (e.cash || e.asset));
+  if (big) return { quorum: 'majority', law: '상법 제393조 — 중요한 자산의 처분·대규모 차입 등은 이사회 결의' };
+  return null;
+}
+// 안건이 얼마나 무리한가 (0~1): 중립 이사의 판단 기준
+function riskiness(s, ev, c) {
+  const f = features(c);
+  let r = 0.12; // 큰 안건은 기본적으로 검토 부담이 있다 (TEMP)
+  if (f.risk > 0 || f.inflate > 0) r += 0.35;
+  if (c.borrow && debtRatio(s) > ind(s).debtRatio * 1.3) r += 0.25;
+  if (c.effects?.issueEquity) r += 0.1;
+  if (f.reputation < 0) r += Math.min(0.3, -f.reputation / 30);
+  if (f.cash < -2) r += 0.1;
+  if (ev.id === 'C5') r += 0.3;
+  // 회사 상황이 나쁠 때의 무리수 (TEMP)
+  if (c.borrow && s.rating >= 2) r += 0.2;                                        // BBB 이하에서 또 빚
+  if (c.effects?.issueEquity && s.g.shareholder < 50) r += 0.25;                 // 신뢰 낮을 때 지분 희석
+  if (f.cash < 0 && s.fin.cash < assetsOf(s) * TEMP.minCashToAssets * 1.5) r += 0.3; // 현금 바닥인데 큰 지출
+  if (f.morale < -5 && s.g.morale < 35) r += 0.25;                               // 사기 바닥인데 또 깎기
+  if (f.reputation < 0 && s.g.reputation < 35) r += 0.2;                          // 평판 바닥인데 또 깎기
+  if (c.revised) r *= 0.5;                                                       // 규모를 줄여 재상정하면 부담이 줄어든다
+  return clamp(r, 0, 1);
+}
+export function boardVote(s, ev, c) {
+  const need = boardNeed(s, ev, c);
+  if (!need) return { need: null, votes: [], yes: 9, no: 0, pass: true, risk: 0 }; // 결의 대상이 아니면 대표 전결
+  const risk = riskiness(s, ev, c);
+  const mood = (s.g.board - 50) / 150;
+  const votes = s.board.map((d) => {
+    const p = d.stance === 'F' ? 0.97 - risk * 0.25 : d.stance === 'N' ? 0.86 - risk * 1.0 + mood : 0.3 - risk * 0.3 + mood;
+    return { ...d, yes: rand(s) < clamp(p, 0.02, 0.99) };
+  });
+  const yes = votes.filter((v) => v.yes).length;
+  const pass = need.quorum === 'twoThirds' ? yes >= 6 : yes >= 5;
+  return { need, votes, yes, no: 9 - yes, pass, risk };
+}
+export function boardReject(s, ev) {
+  s.g.board = clamp(s.g.board - 5, 0, 100);
+  s.cap = Math.max(0.3, s.cap * 0.98);
+  addLog(s, `「${ev.title}」 안건이 이사회에서 부결됐다.`, true);
+}
+// 규모를 줄여 재상정: 숫자 효과를 절반으로, 무리한 요소(꼼수·자기거래)는 그대로라 다시 부결될 수 있다
+export function scaledChoice(c) {
+  const half = (e) => {
+    if (!e) return e;
+    const o = {};
+    for (const [k, v] of Object.entries(e)) {
+      if (typeof v === 'number' && ['cash', 'asset', 'share', 'issueEquity', 'buyback', 'sentiment'].includes(k)) o[k] = v / 2;
+      else if (k === 'margin') o[k] = { ...v, pp: v.pp / 2 };
+      else if (k === 'later') o[k] = v.map((l) => ({ ...l, effects: half(l.effects) }));
+      else o[k] = v;
+    }
+    return o;
+  };
+  return { ...c, label: c.label + ' (규모 축소)', borrow: c.borrow ? c.borrow / 2 : c.borrow, effects: half(c.effects), revised: true };
+}
+
+// 정기주총(3월): 임기 만료 이사 교체. 주주 신뢰가 낮으면 집중투표로 비우호 이사가 들어온다
+function agm(s) {
+  if (!s.board) return;
+  const out = s.board.filter((d) => d.ends <= s.year);
+  if (!out.length) return;
+  const friendly = ORIGINS[s.origin].friendlyStake / 100;
+  const priceChg = s.cap / s.termStartCap - 1;
+  const changes = [];
+  for (const d of out) {
+    const before = d.stance;
+    // 감사위원 분리선출 자리(독립이사 일부)는 대주주 의결권 3% 제한 → 우호 지분 효과 없음
+    const auditSeat = d.kind === 'indep' && rand(s) < 0.4;
+    const pF = clamp(0.25 + (auditSeat ? 0 : friendly) + (s.g.shareholder - 50) / 200 + clamp(priceChg, -0.3, 0.3) * 0.5, 0.05, 0.85);
+    // 비우호 이사는 집중투표·분리선출이 걸리는 독립이사 자리로만 들어온다 (사내이사는 경영진 몫)
+    const pH = d.kind === 'inside' ? 0 : clamp(0.14 + (50 - s.g.shareholder) / 120 + (s.flags.badOpinion ? 0.15 : 0) + (priceChg < -0.2 ? 0.15 : 0), 0.02, 0.6);
+    const r = rand(s);
+    d.stance = r < pF ? 'F' : r < pF + pH ? 'H' : 'N';
+    d.ends = s.year + 3;
+    changes.push({ kind: d.kind, before, after: d.stance, auditSeat });
+  }
+  const c = boardCount(s);
+  s.pending.push({ type: 'agm', year: s.year, changes, count: c });
+  addLog(s, `정기주총에서 이사 ${changes.length}명을 새로 선임했다. 이사회는 우호 ${c.F} · 중립 ${c.N} · 비우호 ${c.H}.`, c.H >= 4);
+  // 비우호가 과반이면 대표이사 해임 안건
+  if (c.H >= 5) s.pending.push({ type: 'ouster' });
+}
+export function ousterVote(s) {
+  const votes = s.board.map((d) => ({ ...d, yes: d.stance === 'H' ? true : d.stance === 'F' ? false : rand(s) < (s.g.board < 40 || s.g.shareholder < 30 ? 0.6 : 0.2) }));
+  const yes = votes.filter((v) => v.yes).length;
+  return { votes, yes, pass: yes >= 5 };
+}
+
+// 이사회 통과 가능성 (비서실장 판단용, 난수를 쓰지 않는 기대값)
+export function passChance(s, ev, c) {
+  const need = boardNeed(s, ev, c); if (!need) return 1;
+  const risk = riskiness(s, ev, c), mood = (s.g.board - 50) / 150;
+  const exp = s.board.reduce((a, d) => a + clamp(d.stance === 'F' ? 0.97 - risk * 0.25 : d.stance === 'N' ? 0.86 - risk * 1.0 + mood : 0.3 - risk * 0.3 + mood, 0.02, 0.99), 0);
+  const req = need.quorum === 'twoThirds' ? 6 : 5;
+  return clamp(0.5 + (exp - (req - 0.5)) / 2, 0, 1);
 }
