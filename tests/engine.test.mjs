@@ -265,3 +265,19 @@ test('대표이사 일정: 매달 2칸, 반복하면 효과 감소, 2칸짜리 �
   const t = E.newGame({ name: 'x', origin: 'hired', seed: 'SCH-2' });
   E.stepMonth(t); const e0 = t.q.exp; E.doSchedule(t, 'analyst', 'low'); assert.ok(t.q.exp < e0);
 });
+
+test('사건 데이터: 모든 사건에 선택지와 효과가 있고 항등식이 깨지지 않는다', async () => {
+  const { EVENTS2 } = await import('../data/events2.js');
+  assert.ok(EVENTS2.length >= 60);
+  for (const ev of EVENTS2) {
+    assert.ok(ev.choices.length >= 2, ev.id);
+    for (const c of ev.choices) {
+      assert.ok(c.effects && c.result, ev.id + ' ' + c.label);
+      const s = E.newGame({ name: 'x', origin: c.only || 'hired', industry: (ev.industries || ['semi'])[0], seed: 'EV-' + ev.id });
+      E.stepMonth(s); s.pending = [];
+      E.choose(s, ev.textBy ? { ...ev, text: ev.textBy.semi } : ev, c);
+      const f = s.fin;
+      assert.ok(Math.abs(f.cash + f.otherAssets - (f.borrowings + f.otherLiab + f.equity)) < 1e-6, ev.id + ' ' + c.label);
+    }
+  }
+});

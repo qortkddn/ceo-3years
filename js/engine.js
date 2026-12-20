@@ -2,9 +2,12 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-} from '../data/market.js?v=20261220g';
-import { EVENTS, SHOCKS } from '../data/events.js?v=20261220g';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261220g';
+} from '../data/market.js?v=20261220h';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261220h';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261220h';
+const EVENTS = [...EV1, ...EVENTS2];
+const SHOCKS = [...SH1, ...SHOCKS2];
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261220h';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -289,13 +292,15 @@ export function applyEffects(s, e = {}, from = null) {
   if (e.cash) {
     const x = R * e.cash / 100;
     s.fin.cash += x;
-    if (e.asset) s.fin.otherAssets += R * e.asset / 100;  // 현금 → 설비·지분 (자본 변화 없음)
-    else if (x < 0) {                                     // 비용 지출 → 그 분기 손익에 비용으로 반영 → 이익잉여금(자본) 감소
-      s.fin.equity += x;
-      s.y.op += x; s.y.pretax += x; s.y.net += x; s.q.op += x; s.q.net += x;
-      s.q.oneOff = (s.q.oneOff || 0) + x; // 시장은 일회성 비용을 걸러서 본다 (기대치 비교·기업가치 평가에서 제외)
+    const a = e.asset && x < 0 ? Math.min(-x, R * e.asset / 100) : 0;
+    if (a) s.fin.otherAssets += a;                        // 현금 → 설비·지분 (자본 변화 없음)
+    const exp = x < 0 ? x + a : 0;                        // 자산으로 남지 않는 부분은 비용
+    if (exp < 0) {                                        // 비용 지출 → 그 분기 손익에 비용으로 반영 → 이익잉여금(자본) 감소
+      s.fin.equity += exp;
+      s.y.op += exp; s.y.pretax += exp; s.y.net += exp; s.q.op += exp; s.q.net += exp;
+      s.q.oneOff = (s.q.oneOff || 0) + exp; // 시장은 일회성 비용을 걸러서 본다 (기대치 비교·기업가치 평가에서 제외)
     }
-    else s.fin.otherAssets -= x;                          // 자산 매각 → 장부가로 처분
+    if (x > 0) s.fin.otherAssets -= x;                    // 자산 매각 → 장부가로 처분
   }
   if (e.issueEquity) { s.fin.otherAssets += R * e.issueEquity / 100; s.fin.equity += R * e.issueEquity / 100; }
   if (e.buyback) { const x = R * e.buyback / 100; s.fin.cash -= x; s.fin.equity -= x; }
@@ -310,6 +315,8 @@ export function applyEffects(s, e = {}, from = null) {
     s.g[k] = clamp(s.g[k] + v, 0, 100);
   }
   if (e.risk) s.risk = clamp(s.risk + e.risk, 0, 100);
+  if (e.seatF) flipSeats(s, 'F', e.seatF);
+  if (e.seatH) flipSeats(s, 'H', e.seatH);
   if (e.inflate) {
     const x = R * e.inflate / 100;
     s.fin.inflated += x; s.fin.otherAssets += x; s.fin.equity += x; s.y.op += x; s.y.net += x; s.q.op += x;
@@ -320,7 +327,7 @@ export function applyEffects(s, e = {}, from = null) {
 // ---------- 사건 ----------
 export function drawEvent(s) {
   if (rand(s) < 0.12) {
-    const pool = SHOCKS.filter((x) => !x.industries || x.industries.includes(s.industry));
+    const pool = SHOCKS.filter((x) => (!x.industries || x.industries.includes(s.industry)) && (!x.cond || eventCond(s, x.cond)) && (!x.rare || rand(s) < 0.3));
     const sh = pick(s, pool);
     const b = snap(s);
     let fx = sh.effects;
@@ -337,13 +344,17 @@ export function drawEvent(s) {
     !s.used.includes(e.id) &&
     (!e.industries || e.industries.includes(s.industry)) &&
     (!e.requires || s.flags[e.requires]) &&
-    (!e.months || e.months.includes(s.mon)));
+    (!e.months || e.months.includes(s.mon)) &&
+    (!e.origin || e.origin === s.origin) &&
+    (!e.term2 || s.term >= 2) &&
+    (!e.cond || eventCond(s, e.cond)));
   if (!pool.length) return null;
   // 업종 전용 사건은 조금 더 자주
-  const weighted = pool.flatMap((e) => (e.industries ? [e, e] : [e]));
-  const ev = pick(s, weighted);
+  const weighted = pool.flatMap((e) => (e.industries || e.origin || e.term2 || e.cond ? [e, e] : [e]));
+  let ev = pick(s, weighted);
   s.used.push(ev.id);
   if (ev.onShow) applyEffects(s, ev.onShow);
+  if (ev.textBy) ev = { ...ev, text: ev.textBy[s.industry] };
   return ev;
 }
 export function visibleChoices(s, ev) {
@@ -362,7 +373,7 @@ export function choose(s, ev, choice) {
 // ---------- 즉시 결과 표시용: 전후 비교 ----------
 export function snap(s) {
   return { price: priceOf(s), cap: s.cap, cash: s.fin.cash, rev: annualRevenue(s), share: s.share, margin: margin(s),
-    debt: debtRatio(s), shareholder: s.g.shareholder, board: s.g.board, morale: s.g.morale, reputation: s.g.reputation };
+    debt: debtRatio(s), shareholder: s.g.shareholder, board: s.g.board, morale: s.g.morale, reputation: s.g.reputation, seatF: boardCount(s).F, seatH: boardCount(s).H };
 }
 export function diff(a, b) {
   const out = [];
@@ -381,6 +392,8 @@ export function diff(a, b) {
     const d = b[k] - a[k];
     if (Math.abs(d) >= 1) out.push({ k, label, v: d > 0 ? (d >= 8 ? '크게 오름' : '오름') : (d <= -8 ? '크게 떨어짐' : '떨어짐'), up: d > 0 });
   }
+  if (b.seatF > a.seatF) out.push({ k: 'seat', label: '우호 이사', v: `+${b.seatF - a.seatF}석`, up: true });
+  if (b.seatH > a.seatH) out.push({ k: 'seat', label: '비우호 이사', v: `+${b.seatH - a.seatH}석`, up: false });
   return out;
 }
 
@@ -791,4 +804,30 @@ export function doSchedule(s, key, choice) {
   if (n >= 2) text += ' (최근 자주 해서 효과가 줄었다)';
   addLog(s, `[일정] ${x.title}: ${text}`);
   return { title: x.title, icon: x.icon, text, deltas: [...extra, ...diff(b, snap(s))] };
+}
+
+// ---------- 사건 조건 ----------
+export function eventCond(s, c) {
+  const pc = s.cap / s.termStartCap - 1;
+  switch (c) {
+    case 'highDebt': return debtRatio(s) > ind(s).debtRatio * 1.5;
+    case 'lowMorale': return s.g.morale < 40;
+    case 'lowRep': return s.g.reputation < 45;
+    case 'lowBoard': return s.g.board < 40;
+    case 'priceDown': return pc < -0.15;
+    case 'priceDownOrRich': return pc < -0.1 || s.fin.cash > (s.fin.cash + s.fin.otherAssets) * 0.12;
+    case 'goodPerf': return pc > 0.1;
+    case 'hostileSeat': return boardCount(s).H >= 1;
+    case 'acquired': return !!s.flags.acquired;
+    case 'shareDown': return s.lastShare != null && s.share < s.lastShare - 0.3;
+    default: return true;
+  }
+}
+// 중립 이사를 우호(F) 또는 비우호(H)로 — 비우호는 독립이사 자리만 (사내이사는 경영진 몫)
+function flipSeats(s, to, n) {
+  for (let k = 0; k < n; k++) {
+    const c = (s.board || []).filter((d) => d.stance === 'N' && (to === 'F' || d.kind === 'indep'));
+    if (!c.length) return;
+    c[Math.floor(rand(s) * c.length)].stance = to;
+  }
 }

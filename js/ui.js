@@ -1,20 +1,21 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261220g';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220g';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220g';
+import * as E from './engine.js?v=20261220h';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT } from '../data/market.js?v=20261220h';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261220h';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
 // TEMP: 한 달이 흐르는 시간(ms)과 달마다 결재 안건이 올라올 확률
-const MONTH_MS = { 1: 2600, 2: 1300 };
-const EVENT_CHANCE = { first: 0.5, later: 0.25 };
+const MONTH_MS = { 1: 6000, 2: 3000 };            // 한 달 동안 시간이 흐르는 길이 (그 사이 결재가 무작위로 뜬다)
+const EVENT_CHANCE = { first: [0.6, 0.3], later: [0.35, 0.12] }; // 한 달에 결재 1건, 2건이 뜰 확률
+const FRAME = 100;
 
 const app = document.getElementById('app');
 const SAVE = 'ceo3.save';
 let S = null;
 let agendaNo = 0;
-const clock = { timer: null, speed: 1, userPaused: false, busy: false };
+const clock = { timer: null, speed: 1, userPaused: false, busy: false, t: 0, evAt: null, waiting: false };
 
 const esc = (t) => String(t).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const money = (x) => `<span class="money">${E.fmt(x)}</span>`;
@@ -64,7 +65,7 @@ function renderSetup() {
   });
   document.getElementById('go').onclick = () => renderAdvisors({ name: document.getElementById('name').value.trim() || '익명', origin, industry, seed });
   const r = document.getElementById('resume');
-  if (r) r.onclick = () => { S = saved.S; agendaNo = saved.agendaNo || 0; clock.speed = saved.speed || 1; clock.userPaused = true; renderPlay(); feed('이어 하기 — ▶ 버튼을 누르면 시간이 다시 흐릅니다.'); };
+  if (r) r.onclick = () => { S = saved.S; agendaNo = saved.agendaNo || 0; clock.speed = saved.speed || 1; clock.userPaused = true; clock.evAt = null; renderPlay(); feed('이어 하기 — ▶ 버튼을 누르면 시간이 다시 흐릅니다.'); };
 }
 
 // ---------- 2. 비서실장 인선 ----------
@@ -92,7 +93,7 @@ function renderAdvisors(opts) {
   });
   document.getElementById('go').onclick = () => {
     S = E.newGame({ ...opts, advisor: cands[pickIdx] });
-    agendaNo = 0; clock.userPaused = false;
+    agendaNo = 0; clock.userPaused = false; clock.evAt = null;
     renderInaug();
   };
 }
@@ -174,7 +175,7 @@ function dashHTML() {
       <span class="${chg >= 0 ? 'up' : 'down'} num">${chg >= 0 ? '▲' : '▼'} ${(Math.abs(chg) * 100).toFixed(1)}% <span class="muted">임기 시작 대비</span></span></div>
     <div class="muted">시가총액 ${money(S.cap)} · <b class="num">${E.rankLabel(S)}</b> · ${esc(S.name)} 대표 ${S.age}세</div>
     ${spark(S.caps)}
-    <div class="month"><i style="animation-duration:${MONTH_MS[clock.speed]}ms" class="${running ? 'run' : ''}"></i></div>
+    <div class="month"><i id="mbar" style="width:${Math.min(100, clock.t / MONTH_MS[clock.speed] * 100)}%"></i></div>
   </div>
   <div class="card stats">
     <div class="stat"><div class="label">현금</div><div class="v">${money(S.fin.cash)}</div></div>
@@ -235,10 +236,11 @@ function bindDash() {
 }
 function renderPlay() {
   app.innerHTML = `<div id="dash">${dashHTML()}</div><div id="feed" class="card feed"></div>
+    <div id="nextbar" class="nextbar"></div>
     <div id="sheet" class="sheet" hidden><div class="backdrop"></div><div class="panel" id="stage" role="dialog" aria-modal="true"></div></div>`;
-  bindDash();
+  bindDash(); refreshNext();
 }
-function refreshDash() { const d = document.getElementById('dash'); if (!d) return; d.innerHTML = dashHTML(); bindDash(); }
+function refreshDash() { const d = document.getElementById('dash'); if (!d) return; d.innerHTML = dashHTML(); bindDash(); refreshNext(); }
 function stage(html) {
   const sh = document.getElementById('sheet'), el = document.getElementById('stage');
   if (!sh) return;
@@ -279,7 +281,8 @@ function toast(text) {
 // ---------- 시간 ----------
 function startClock() {
   if (S.ended || clock.timer) return;
-  clock.timer = setInterval(tick, MONTH_MS[clock.speed]);
+  if (!clock.evAt) planMonth(0);
+  clock.timer = setInterval(frame, FRAME);
   refreshDash();
 }
 function stopClock() { clearInterval(clock.timer); clock.timer = null; }
@@ -289,29 +292,53 @@ function resume() {
   stage('');
   save();
   if (S.ended) return renderEnd();
+  if ((S.slots ?? E.SLOTS) === 0 && !S.pending.length) return advance(); // 일정을 다 썼으면 다음 달로
   if (!clock.userPaused) startClock(); else refreshDash();
 }
-
-function tick() {
+// 이번 달 결재가 뜰 시점을 정한다 (carry: 지난달에 못 뜬 결재)
+function planMonth(carry) {
+  const [p1, p2] = S.term === 1 ? EVENT_CHANCE.first : EVENT_CHANCE.later;
+  let n = carry + (E.rand(S) < p1 ? 1 : 0) + (E.rand(S) < p2 ? 1 : 0);
+  n = Math.min(n, 2);
+  clock.evAt = Array.from({ length: n }, () => 0.12 + E.rand(S) * 0.78).sort((a, b) => a - b);
+  clock.t = 0; clock.waiting = false;
+}
+// 시간 흐름: 한 달 막대가 차는 동안 결재가 무작위로 뜬다. 막대가 다 차도 일정이 남아 있으면 기다린다.
+function frame() {
   if (clock.busy) return;
+  const len = MONTH_MS[clock.speed];
+  clock.t = Math.min(len, clock.t + FRAME);
+  const bar = document.getElementById('mbar'); if (bar) bar.style.width = (clock.t / len * 100) + '%';
+  if (clock.evAt.length && clock.t >= clock.evAt[0] * len) { clock.evAt.shift(); pause(); return showEvent(); }
+  if (clock.t >= len && !clock.waiting) { clock.waiting = true; refreshNext(); }
+}
+// 다음 달로 (일정 2칸을 다 쓰거나, '다음 달' 버튼)
+function advance() {
+  const carry = clock.evAt ? clock.evAt.length : 0;
+  stopClock(); clock.busy = false;
   if (S.mon % 3 === 0) S.lastShare = S.share;
   E.stepMonth(S);
+  planMonth(carry);
   refreshDash();
-  if (S.ended) { stopClock(); save(); return renderEnd(); }
-  // 소식은 멈추지 않고 띄운다
+  if (S.ended) { save(); return renderEnd(); }
   const news = S.pending.filter((p) => p.type === 'news');
   S.pending = S.pending.filter((p) => p.type !== 'news');
   news.forEach((n) => { feed(n.text); toast(n.text); });
+  if (!news.length && !clock.evAt.length) feed(quietLine());
+  save();
   if (S.pending.length) { pause(); return nextPending(); }
-  const p = S.term === 1 ? EVENT_CHANCE.first : EVENT_CHANCE.later;
-  if (E.rand(S) < p) { pause(); return showEvent(); }
-  feed(quietLine());
+  if (!clock.userPaused) startClock();
 }
-function quietLine() {
-  const lines = ['특별한 안건 없이 한 달이 지났다.', '각 사업부가 계획대로 움직였다.', '조용한 한 달이었다.', '실적 점검 회의가 무난히 끝났다.'];
-  return lines[(S.month * 7) % lines.length];
+function nextHTML() {
+  const left = S.slots ?? E.SLOTS;
+  const msg = clock.waiting ? (left ? `이번 달 마무리 · 일정 ${left}칸 남음` : '이번 달 마무리') : `${S.mon}월 진행 중 · 일정 ${left}칸 남음`;
+  return `<span class="muted">${msg}</span><button class="btn sm${clock.waiting ? ' pulse' : ''}" id="nextm">다음 달 ▶</button>`;
 }
-
+function refreshNext() {
+  const n = document.getElementById('nextbar'); if (!n) return;
+  n.innerHTML = nextHTML();
+  document.getElementById('nextm').onclick = () => { if (!clock.busy) advance(); };
+}
 function nextPending() {
   if (S.ended) { save(); return renderEnd(); }
   const p = S.pending.shift();
