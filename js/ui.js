@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221b';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221b';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221b';
+import * as E from './engine.js?v=20261221d';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221d';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221d';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -205,6 +205,7 @@ function econHTML() {
       <div><span class="muted">환율</span><b>${v.fx}</b>${fit(v.fxFit)}</div>
       <div><span class="muted">소비심리</span><b>${v.cons}</b>${fit(v.consFit)}</div>
     </div>
+    ${(() => { const mv = E.marketView(S); return `<div class="mkt ${mv.label === '급락장' || mv.label === '하락장' ? 'dn' : mv.label === '상승장' ? 'upm' : ''}"><span>증시</span><b>${mv.label}</b><span class="num">${mv.chg3 >= 0 ? '+' : ''}${mv.chg3.toFixed(1)}% <span class="muted">최근 3개월</span></span></div>`; })()}
     <div class="muted enote">기준금리 ${v.rate.toFixed(2)}% · ${esc(v.note)}</div>
     <div class="label" style="margin-top:14px">경영 기조</div>
     <div class="stance">${STANCES.map((x) => `<button class="${x.v === cur ? 'on' : ''}${x.v === sug ? ' sug' : ''}" data-st="${x.v}" ${!can && x.v !== cur ? 'disabled' : ''}>${x.short}</button>`).join('')}</div>
@@ -235,9 +236,41 @@ function showStance(v) {
     document.getElementById('cont').onclick = resume;
   };
 }
+function showPolicies() {
+  pause();
+  const left = E.policiesLeft(S);
+  stage(`<div class="card fade"><div class="between"><h2 style="margin:0">경영활동</h2><span class="pill2${left ? '' : ' off'}">올해 ${left}번 남음</span></div>
+    <p class="muted" style="margin:6px 0 4px">대표이사만 쓸 수 있는 큰 정책입니다. 1년에 ${E.POLICY_PER_YEAR}번까지, 이사회 결의가 필요한 것도 있습니다.</p>
+    ${E.policyOptions(S).map((o) => `<button class="opt pol" data-p="${o.id}" ${o.off ? 'disabled' : ''}><span class="ic">${o.icon}</span><span><b>${o.title}</b>${o.big ? ' <span class="need">이사회 결의</span>' : ''}<span class="muted">${esc(o.off || o.desc)}</span></span></button>`).join('')}
+    <button class="btn ghost" id="back" style="margin-top:12px">닫기</button></div>`);
+  document.getElementById('back').onclick = resume;
+  document.querySelectorAll('#stage [data-p]').forEach((b) => b.onclick = () => renderAgenda(E.policyEvent(S, b.dataset.p), true));
+}
+function showCrash(n) {
+  feed(`[증시] ${n.title}`); toast(n.title);
+  stage(`<div class="card agenda fade shock"><div class="head"><div class="no">증시 급락</div><h2>📉 ${esc(n.title)}</h2></div>
+    <p style="margin:0">${esc(n.text)}</p><p class="muted" style="margin:10px 0 0">실적과 상관없이 주가가 함께 빠집니다. 연임 주총에서 주주들은 시장보다 잘 버텼는지도 일부 봅니다.</p>${cont()}</div>`);
+  document.getElementById('cont').onclick = nextPending;
+}
+function showLegal(p) {
+  const c = E.legalCard(S, p.stage);
+  stage(`<div class="card agenda fade legal"><div class="head"><div class="no">⚖️ 법률 리스크</div><h2>${esc(c.title)}</h2></div>
+    <blockquote><span class="who">${esc(c.who)}</span> "${esc(c.text)}"</blockquote>
+    ${c.scold ? `<div class="scold">의원: ${esc(c.scold)}</div>` : ''}
+    ${c.choices.map((x, i) => `<button class="opt" data-l="${i}">${esc(x.label)}</button>`).join('')}<div id="res"></div></div>`);
+  document.querySelectorAll('#stage [data-l]').forEach((b) => b.onclick = () => {
+    document.querySelectorAll('#stage [data-l]').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
+    b.classList.add('chosen');
+    const r = E.legalChoose(S, p.stage, +b.dataset.l);
+    refreshDash(); save(); feed(`[수사] ${c.title}`);
+    document.getElementById('res').innerHTML = `<div class="result fade"><b>${esc(r.text)}</b>${deltasHTML(r.deltas)}${r.next && !r.ended ? `<p class="muted" style="margin:8px 0 0">⏳ 몇 달 뒤 다음 단계가 이어집니다.</p>` : ''}</div>${cont(r.ended ? '엔딩 보기' : '계속')}`;
+    document.getElementById('cont').onclick = () => (r.ended ? (save(), renderEnd()) : nextPending());
+  });
+}
 function schedHTML() {
   const left = S.slots ?? E.SLOTS;
-  return `<div class="card sched"><div class="between"><span class="label">이번 달 일정</span><span class="slots">${'<i class="on"></i>'.repeat(left)}${'<i></i>'.repeat(Math.max(0, E.SLOTS - left))}</span></div>
+  const pl = E.policiesLeft(S);
+  return `<div class="card sched"><button class="policybtn" id="policy"><span>🏛️ <b>경영활동</b> <span class="muted">대표이사 특별 정책</span></span><span class="pill2${pl ? '' : ' off'}">올해 ${pl}번 남음</span></button><div class="between" style="margin-top:14px"><span class="label">이번 달 일정</span><span class="slots">${'<i class="on"></i>'.repeat(left)}${'<i></i>'.repeat(Math.max(0, E.SLOTS - left))}</span></div>
     <div class="schedgrid">${E.scheduleOptions(S).map((o) => `<button class="sch${o.invite ? ' inv' : ''}" data-sch="${o.key}" ${o.off ? 'disabled' : ''}>
       <span class="ic">${o.icon}</span><b>${o.title}</b><span class="muted">${o.off || (o.cost > 1 ? '2칸' : o.tired ? '효과 줄어듦' : o.invite ? '초청 도착!' : '1칸')}</span></button>`).join('')}</div></div>`;
 }
@@ -261,6 +294,7 @@ function showSchedule(key, choice) {
 }
 function bindDash() {
   document.querySelectorAll('[data-sch]').forEach((b) => b.onclick = () => showSchedule(b.dataset.sch));
+  const pb = document.getElementById('policy'); if (pb) pb.onclick = showPolicies;
   document.querySelectorAll('[data-st]').forEach((b) => b.onclick = () => { if (!b.classList.contains('on')) showStance(+b.dataset.st); });
   document.getElementById('pp').onclick = () => {
     if (clock.timer) { clock.userPaused = true; stopClock(); } else if (!clock.busy) { clock.userPaused = false; startClock(); }
@@ -369,8 +403,8 @@ function advance() {
   planMonth(carry);
   refreshDash();
   if (S.ended) { save(); return renderEnd(); }
-  const news = S.pending.filter((p) => p.type === 'news');
-  S.pending = S.pending.filter((p) => p.type !== 'news');
+  const news = S.pending.filter((p) => p.type === 'news' && !p.crash);
+  S.pending = S.pending.filter((p) => !(p.type === 'news' && !p.crash));
   news.forEach((n) => { feed(n.text); toast(n.text); });
   if (!news.length && !clock.evAt.length) feed(quietLine());
   save();
@@ -395,7 +429,7 @@ function nextPending() {
   if (S.ended) { save(); return renderEnd(); }
   const p = S.pending.shift();
   if (!p) return resume();
-  ({ news: (n) => { feed(n.text); nextPending(); }, agm: showAgm, ouster: showOuster, outcome: showOutcome, quarter: showQuarter, return: showReturn, yearEnd: showYearEnd, funding: showFunding, vote: showVote })[p.type](p);
+  ({ news: (n) => (n.crash ? showCrash(n) : (feed(n.text), nextPending())), legal: showLegal, agm: showAgm, ouster: showOuster, outcome: showOutcome, quarter: showQuarter, return: showReturn, yearEnd: showYearEnd, funding: showFunding, vote: showVote })[p.type](p);
 }
 const cont = (label = '계속') => `<button class="btn" id="cont" style="margin-top:14px">${label}</button>`;
 const bindCont = (fn = nextPending) => { document.getElementById('cont').onclick = () => { refreshDash(); fn(); }; };
@@ -550,6 +584,9 @@ function showEvent() {
     stage(`<div class="card agenda fade shock"><div class="head"><div class="no">긴급 속보</div><h2>${esc(ev.title)}</h2></div><p style="margin:0">${esc(ev.text)}</p><div class="result">${deltasHTML(ev.deltas)}</div>${cont()}</div>`);
     return bindCont(resume);
   }
+  renderAgenda(ev);
+}
+function renderAgenda(ev, policy = false) {
   agendaNo++;
   const cs = E.visibleChoices(S, ev);
   const rec = E.recommend(S, ev, cs);
@@ -559,6 +596,7 @@ function showEvent() {
     ${cs.map((c, i) => `<button class="opt${c.only ? ' special' : ''}" data-i="${i}">${c.only ? `<small>${ORIGINS[c.only].name}만 가능</small>` : ''}<span class="tags">${rec && rec.index === i ? '<span class="rec">비서실장 추천</span>' : ''}${E.boardNeed(S, ev, c) ? '<span class="need">이사회 결의</span>' : ''}</span>${esc(c.label)}</button>`).join('')}
     <div class="stamp">결재</div><div id="res"></div></div>`);
   bindOpts(ev, cs);
+  if (policy) document.querySelector('#stage .no').textContent = '대표이사 경영활동';
 }
 function bindOpts(ev, cs, banned = []) {
   document.querySelectorAll('#stage .opt[data-i]').forEach((b) => {
@@ -574,6 +612,7 @@ function lockOpts(b) {
 }
 function decide(ev, cs, i, b, banned, revised = false) {
   const c = revised ? E.scaledChoice(cs[i]) : cs[i];
+  if (c.cancel) return resume();
   lockOpts(b);
   const need = E.boardNeed(S, ev, c);
   if (!need) return execute(ev, c, '결재');
