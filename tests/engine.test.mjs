@@ -392,3 +392,16 @@ test('증시: 시장이 빠진 달에는 주가도 같이 빠진다 / 경영 성
   t.pending = []; E.stepMonth(t);
   assert.equal(t.pending.filter((p) => p.tone === 'milestone' && p.title.includes('업계 1위')).length, 0);
 });
+
+test('연임을 거듭할수록 어려워진다 / 퇴임하면 CEO 유형이 나온다', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'T3' });
+  s.g.shareholder = 50; s.g.reputation = 50; s.g.board = 50; s.mkt = { idx: 1, chg3: [] };
+  s.cap = s.termStartCap * 1.12;
+  const y1 = E.vote(s).yes; s.term = 3; const y3 = E.vote(s).yes;
+  assert.ok(y3 < y1 - 5, `${y1} → ${y3}`);
+  const g = E.newGame({ name: 'x', origin: 'hired', seed: 'PROF' });
+  for (let m = 0; m < 24; m++) { E.stepMonth(g); g.pending = []; const ev = E.drawEvent(g); if (ev && !ev.shock) E.choose(g, ev, E.visibleChoices(g, ev)[0]); }
+  const P = E.ceoProfile(g);
+  assert.ok(P.type && P.desc && Object.keys(P.axes).length === 5);
+  for (const v of Object.values(P.axes)) assert.ok(v >= 0 && v <= 100);
+});

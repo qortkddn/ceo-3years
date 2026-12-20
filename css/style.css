@@ -304,3 +304,15 @@ p.warn { color: #92400e; font-size: 14px; }
 .blines .ic { font-size: 18px; line-height: 1.4; }
 .flash.mile .head { background: linear-gradient(135deg, #fef9c3, #fde68a 60%, #fbcfe8); }
 .flash.mile h2 { font-size: 26px; }
+
+/* 나는 어떤 CEO였나 */
+.ceotype .tname { margin: 6px 0 0; font-size: 26px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.ceotype .sw { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.ceotype .sw span { font-size: 13px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: var(--soft, #f6f7fb); }
+.axis { display: grid; grid-template-columns: 64px 1fr 32px; align-items: center; gap: 8px; margin: 7px 0; font-size: 14px; }
+.axis .ab { height: 8px; border-radius: 999px; background: #e5e7eb; overflow: hidden; }
+.axis .ab i { display: block; height: 100%; border-radius: 999px; background: linear-gradient(90deg, var(--accent), var(--accent-2)); }
+.axis b { text-align: right; }
+.facts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 14px; }
+.facts > div { background: var(--soft, #f6f7fb); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; word-break: keep-all; }
+.facts b { font-size: 15px; }
