@@ -302,3 +302,5 @@ p.warn { color: #92400e; font-size: 14px; }
 .blines li { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line, #eef0f5); font-size: 15px; line-height: 1.55; word-break: keep-all; }
 .blines li:last-child { border-bottom: 0; }
 .blines .ic { font-size: 18px; line-height: 1.4; }
+.flash.mile .head { background: linear-gradient(135deg, #fef9c3, #fde68a 60%, #fbcfe8); }
+.flash.mile h2 { font-size: 26px; }

@@ -2,14 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221h';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221h';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221h';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221j';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221j';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221j';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221h';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221h';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221h';
+import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221j';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221j';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221j';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -207,7 +207,8 @@ export function stepMonth(s) {
   // 결산·감사 (12월)
   if (s.mon === 12) yearEnd(s);
 
-  // 수시 뉴스 (호재·악재·사법) → 법률 리스크 → 수사
+  // 경영 성과 → 수시 뉴스 (호재·악재·사법) → 법률 리스크 → 수사
+  stepMilestones(s);
   stepFlash(s);
   stepLegal(s);
 
@@ -237,7 +238,10 @@ function updateCap(s) {
   const fair = earn > 0 ? earn * per : Math.max(0.5, s.fin.equity * VALUATION.pbr * 0.6);
   const mood = 1 + (s.g.shareholder - 50) / 250 + (s.g.reputation - 50) / 500 + s.sentiment / 100 + (s.stance || 0) * 0.02; // 공격적이면 성장 프리미엄
   const target = Math.max(0.3, fair * mood * (s.mkt?.idx ?? 1)); // 시장 전체 분위기(지수)를 함께 탄다
-  s.cap = Math.max(0.3, s.cap + (target - s.cap) * 0.25 + s.cap * gauss(s) * 0.025 * (1 + 0.25 * (s.stance || 0))); // 공격적일수록 주가가 크게 출렁인다
+  // 시장이 빠지면 그달 바로 같이 빠지고, 오르면 같이 오른다 (베타 1)
+  if (s.mkt?.prev) s.cap *= s.mkt.idx / s.mkt.prev;
+  // 이유 없는 등락도 있다 (TEMP: 월 3.5%), 공격적일수록 크게 출렁인다
+  s.cap = Math.max(0.3, s.cap + (target - s.cap) * 0.25 + s.cap * gauss(s) * 0.035 * (1 + 0.25 * (s.stance || 0)));
   s.caps.push(s.cap); if (s.caps.length > 60) s.caps.shift();
   s.bestRank = Math.min(s.bestRank, rankOf(s));
 }
@@ -1010,8 +1014,10 @@ function stepDistress(s) {
 function stepMarket(s) {
   if (!s.mkt) s.mkt = { idx: 1, next: s.month + 4 + Math.floor(rand(s) * 9), crash: null, chg3: [] };
   const m = s.mkt, before = m.idx;
+  m.prev = m.idx;
+  if (m.nextRally == null) m.nextRally = s.month + 8 + Math.floor(rand(s) * 12);
   if (m.crash) {
-    m.idx *= 1 - m.crash.drop / 100 / m.crash.months;
+    m.idx *= 1 + (m.crash.rise ? m.crash.rise : -m.crash.drop) / 100 / m.crash.months;
     if (--m.crash.left <= 0) m.crash = null;
   } else {
     const target = 1 + (s.macro?.econ ?? 0) * 0.08;
@@ -1027,12 +1033,21 @@ function stepMarket(s) {
     s.pending.push({ type: 'news', title: c.title, text: `${c.text} 시장 전체가 ${c.months > 1 ? `${c.months}개월에 걸쳐 ` : ''}${c.drop}%가량 빠질 수 있다.`, crash: true });
     addLog(s, `[증시] ${c.title}`, true);
   }
+  if (!m.crash && s.month >= m.nextRally && s.month < m.next - 2) {
+    const c = pick(s, RALLIES);
+    m.crash = { ...c, left: c.months };
+    m.nextRally = s.month + 14 + Math.floor(rand(s) * 10); // 다음 활황까지 14~23개월
+    if (c.econ && s.macro) s.macro.econ = clamp(s.macro.econ + c.econ, -1.2, 1.2);
+    if (c.baseRate) s.baseRate = Math.max(0.5, s.baseRate + c.baseRate);
+    s.pending.push({ type: 'news', title: c.title, text: `${c.text} 시장 전체가 ${c.months}개월에 걸쳐 ${c.rise}%가량 오를 수 있다.`, crash: true, up: true });
+    addLog(s, `[증시] ${c.title}`, true);
+  }
   m.chg3.push(m.idx / before); if (m.chg3.length > 3) m.chg3.shift();
 }
 export function marketView(s) {
   const m = s.mkt || { idx: 1, chg3: [], crash: null };
   const c3 = (m.chg3.reduce((a, b) => a * b, 1) - 1) * 100;
-  const label = m.crash ? '급락장' : c3 < -4 ? '하락장' : c3 > 4 ? '상승장' : '보합';
+  const label = m.crash ? (m.crash.rise ? '활황장' : '급락장') : c3 < -4 ? '하락장' : c3 > 4 ? '상승장' : '보합';
   return { label, chg3: c3, crash: m.crash?.title || null, fromTerm: ((m.idx / (s.termStartIdx || 1)) - 1) * 100 };
 }
 
@@ -1160,4 +1175,27 @@ export function briefing(s) {
   else if (v.marketUp) warn = '업황이 좋아지는 중입니다. 지금이 점유율을 늘릴 기회입니다.';
   else warn = '바닥을 지나고 있습니다. 버티면 기회가 옵니다.';
   return { lines, warn };
+}
+
+// ---------- 경영 성과 (한 번씩) ----------
+function stepMilestones(s) {
+  const got = (s.miles = s.miles || []);
+  const rk = rankOf(s);
+  // 사상 최대 실적: 12개월을 다 채운 해의 영업이익이 이전 최고를 넘으면 (첫 완전한 해는 기준만 잡음)
+  const ye = s.pending.find((p) => p.type === 'yearEnd' && p.fs?.months >= 12);
+  let record = false;
+  if (ye) { const op = ye.fs.is.op; record = s.bestOp != null && op > s.bestOp; s.bestOp = Math.max(s.bestOp ?? -Infinity, op); }
+  const hit = {
+    share20: s.share >= 20, lead: s.share >= 25, top10: rk <= 10, top5: rk <= 5, top1: rk === 1,
+    double: s.cap >= s.startCap * 2, record,
+  };
+  if (record) got.splice(got.indexOf('record'), got.includes('record') ? 1 : 0); // 사상 최대 실적은 매번 축하
+  for (const m of MILESTONES) {
+    if (got.includes(m.id) || !hit[m.id]) continue;
+    got.push(m.id);
+    const b = snap(s);
+    applyEffects(s, { reputation: 4, morale: 5, shareholder: 3 });
+    s.pending.push({ type: 'flash', tone: 'milestone', title: m.title, text: m.text, deltas: diff(b, snap(s)) });
+    addLog(s, `🏆 ${m.title}`, true);
+  }
 }

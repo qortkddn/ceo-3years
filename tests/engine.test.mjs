@@ -337,7 +337,7 @@ test('화면 코드에서 호출하는 함수가 모두 정의돼 있다', async
 
 test('증시 급락은 1년에 한 번꼴로 오고, 실적과 상관없이 주가를 끌어내린다', () => {
   let n = 0;
-  for (let g = 0; g < 100; g++) { const s = E.newGame({ name: 'x', origin: 'hired', seed: 'MK' + g }); for (let m = 0; m < 24 && !s.ended; m++) { E.stepMonth(s); n += s.pending.filter((p) => p.crash).length; s.pending = []; } }
+  for (let g = 0; g < 100; g++) { const s = E.newGame({ name: 'x', origin: 'hired', seed: 'MK' + g }); for (let m = 0; m < 24 && !s.ended; m++) { E.stepMonth(s); n += s.pending.filter((p) => p.crash && !p.up).length; s.pending = []; } }
   assert.ok(n / 100 / 2 > 0.7 && n / 100 / 2 < 1.3, `연 ${n / 200}회`);
 });
 
@@ -377,4 +377,18 @@ test('연임 주총: 주가가 30% 오르면 (게이지 보통) 어느 출신이
   const s = E.newGame({ name: 'x', origin: 'hired', seed: 'VT2' });
   const f = E.voteForecast(s);
   assert.ok(f.p > 0 && f.p < 1 && f.left === 36);
+});
+
+test('증시: 시장이 빠진 달에는 주가도 같이 빠진다 / 경영 성과 팝업은 한 번씩', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'BETA' });
+  for (let i = 0; i < 3; i++) { E.stepMonth(s); s.pending = []; }
+  s.mkt.crash = { drop: 30, months: 1, left: 1 };
+  const c0 = s.cap; E.stepMonth(s); s.pending = [];
+  assert.ok(s.cap < c0 * 0.85, `${(s.cap / c0).toFixed(2)}`);
+  const t = E.newGame({ name: 'x', origin: 'hired', seed: 'MILE' });
+  t.share = 26; E.stepMonth(t);
+  const m1 = t.pending.filter((p) => p.tone === 'milestone').map((p) => p.title);
+  assert.ok(m1.includes('업계 1위 등극!') && m1.includes('시장점유율 20% 돌파'));
+  t.pending = []; E.stepMonth(t);
+  assert.equal(t.pending.filter((p) => p.tone === 'milestone' && p.title.includes('업계 1위')).length, 0);
 });
