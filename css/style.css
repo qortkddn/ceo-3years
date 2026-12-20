@@ -298,3 +298,7 @@ p.warn { color: #92400e; font-size: 14px; }
 .flash.good .head { background: linear-gradient(135deg, #ecfdf5, #eef2ff); }
 .flash.bad .head { background: linear-gradient(135deg, #fef2f2, #fff7ed); }
 .flash.legalf .head { background: linear-gradient(135deg, #fff1f2, #fef3c7); }
+.blines { list-style: none; padding: 0; margin: 0; }
+.blines li { display: flex; gap: 10px; padding: 10px 0; border-bottom: 1px solid var(--line, #eef0f5); font-size: 15px; line-height: 1.55; word-break: keep-all; }
+.blines li:last-child { border-bottom: 0; }
+.blines .ic { font-size: 18px; line-height: 1.4; }

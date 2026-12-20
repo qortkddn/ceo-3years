@@ -41,17 +41,26 @@ test('같은 시드는 같은 시작 조건', () => {
   assert.ok(close(a.fin.cash, b.fin.cash));
 });
 
-test('업종별 시작 위치: 자동차 15~16위 · 유통은 순위표 밖', () => {
-  const seen = {};
-  for (let i = 0; i < 200; i++) { const s = E.newGame({ name: 'x', origin: 'owner', seed: 'RANK-' + i }); seen[s.industry] = E.rankLabel(s); }
-  assert.ok(['15위', '16위'].includes(seen.auto), seen.auto); // 같은 규모의 경쟁사와 동률
-  assert.equal(seen.retail, '30위 밖');
-  assert.equal(seen.semi, '20위');
+test('업종별 시작 위치: 실제 대표주 규모 ±15% (자동차 10~20위권, 유통은 순위표 밖)', () => {
+  const ranks = { auto: new Set(), retail: new Set(), semi: new Set() };
+  for (let i = 0; i < 300; i++) { const s = E.newGame({ name: 'x', origin: 'owner', seed: 'RANK-' + i }); if (ranks[s.industry]) ranks[s.industry].add(E.rankOf(s)); }
+  for (const r of ranks.auto) assert.ok(r >= 10 && r <= 21, 'auto ' + r);
+  for (const r of ranks.semi) assert.ok(r >= 14 && r <= 26, 'semi ' + r);
+  const s = E.newGame({ name: 'x', origin: 'owner', seed: 'R', industry: 'retail' });
+  assert.equal(E.rankLabel(s), '30위 밖');
 });
 
-test('시작 부채비율 = 업종 통계값', () => {
-  const s = E.newGame({ name: 'x', origin: 'owner', seed: 'DEBT-0001' });
-  assert.ok(close(E.debtRatio(s), E.ind(s).debtRatio));
+test('시작 부채비율 = 업종 통계값의 0.8~1.25배, 같은 업종이라도 회사 이름이 판마다 다르다', () => {
+  const names = new Set();
+  for (let i = 0; i < 40; i++) {
+    const s = E.newGame({ name: 'x', origin: 'owner', seed: 'DEBT-' + i, industry: 'auto' });
+    const k = E.debtRatio(s) / E.ind(s).debtRatio;
+    assert.ok(k > 0.79 && k < 1.26, String(k));
+    names.add(s.company);
+  }
+  assert.ok(names.size >= 4, `이름 ${names.size}종`);
+  const b = E.briefing(E.newGame({ name: 'x', origin: 'hired', seed: 'BR' }));
+  assert.ok(b.lines.length >= 5 && b.warn);
 });
 
 test('차입하면 부채비율이 오르고 현금이 늘어난다', () => {
