@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221m';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221m';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221m';
+import * as E from './engine.js?v=20261221o';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221o';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221o';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -237,12 +237,13 @@ function showStance(v) {
     document.getElementById('cont').onclick = resume;
   };
 }
+const pvHTML = (pv) => (pv.lines.length ? pv.lines.map((l) => `<span class="seg">${esc(l)}</span>`).join(' · ') : esc(pv.text));
 function showPolicies() {
   pause();
   const left = E.policiesLeft(S);
   stage(`<div class="card fade"><div class="between"><h2 style="margin:0">경영활동</h2><span class="pill2${left ? '' : ' off'}">올해 ${left}번 남음</span></div>
     <p class="muted" style="margin:6px 0 4px">대표이사만 쓸 수 있는 큰 정책입니다. 1년에 ${E.POLICY_PER_YEAR}번(분기에 한 번꼴)까지, 같은 정책은 1년에 한 번입니다.</p>
-    ${(() => { const r = left ? E.policyRecommend(S) : null; return (r ? adviceBox(r.why) : '') + E.policyOptions(S).sort((a, b) => (r && b.id === r.id) - (r && a.id === r.id)).map((o) => `<button class="opt pol" data-p="${o.id}" ${o.off ? 'disabled' : ''}><span class="ic">${o.icon}</span><span>${r && r.id === o.id ? '<span class="rec">비서실장 추천</span> ' : ''}<b>${o.title}</b>${o.big ? ' <span class="need">이사회 결의</span>' : ''}<span class="muted">${esc(o.off || o.desc)}</span></span></button>`).join(''); })()}
+    ${(() => { const r = left ? E.policyRecommend(S) : null; return (r ? adviceBox(r.why) : '') + E.policyOptions(S).sort((a, b) => (r && b.id === r.id) - (r && a.id === r.id)).map((o) => `<button class="opt pol" data-p="${o.id}" ${o.off ? 'disabled' : ''}><span class="ic">${o.icon}</span><span>${r && r.id === o.id ? '<span class="rec">비서실장 추천</span> ' : ''}<b>${o.title}</b>${o.big ? ' <span class="need">이사회 결의</span>' : ''}<span class="muted">${esc(o.off || o.desc)}</span>${o.off ? '' : (() => { const pv = E.policyPreview(S, o.id); return `<span class="pv${pv.short ? ' short' : ''}">💰 ${pvHTML(pv)}${pv.short ? ' · <span class="seg">현금 부족</span>' : ''}</span>`; })()}</span></button>`).join(''); })()}
     <button class="btn ghost" id="back" style="margin-top:12px">닫기</button></div>`);
   document.getElementById('back').onclick = resume;
   document.querySelectorAll('#stage [data-p]').forEach((b) => b.onclick = () => renderAgenda(E.policyEvent(S, b.dataset.p), true));
@@ -521,14 +522,14 @@ function showOutcome(p) {
 }
 
 function showReturn() {
-  const opts = [['div', '배당 유지'], ['divUp', '배당 확대'], ['buyback', '자사주 매입 후 소각'], ['none', '환원 없이 투자 재원으로']];
+  const opts = E.returnOptions(S);
   const rec = E.routinePick(S, 'return');
   const why = { buyback: '자사주 소각이 주가에 가장 직접적입니다.', div: '꾸준한 배당이 신뢰를 지키는 길입니다.', none: '지금은 현장에 돈을 쓸 때입니다.' }[rec] || '';
   agendaNo++;
   stage(`<div class="card agenda fade"><div class="head"><div class="no">이사회 안건 제${agendaNo}호 · 정기</div><h2>주주환원 방침</h2></div>
     <blockquote><span class="who">CFO</span> "이번 분기 주주환원 방침을 정해 주십시오. 현금 ${E.fmt(S.fin.cash)}입니다."</blockquote>
     ${rec ? adviceBox(why) : ''}
-    ${opts.map(([k, l]) => `<button class="opt" data-k="${k}">${k === rec ? '<span class="rec">비서실장 추천</span>' : ''}${l}</button>`).join('')}<div class="stamp">결재</div></div>`);
+    ${opts.map((o) => `<button class="opt" data-k="${o.k}" ${o.k !== 'none' && !o.amt ? 'disabled' : ''}>${o.k === rec ? '<span class="rec">비서실장 추천</span>' : ''}${o.label}<span class="muted optsub">${esc(o.note)}</span></button>`).join('')}<div class="stamp">결재</div></div>`);
   document.querySelectorAll('.opt').forEach((b) => b.onclick = () => {
     E.shareholderReturn(S, b.dataset.k);
     stampThen(b, nextPending);
@@ -623,7 +624,11 @@ function renderAgenda(ev, policy = false) {
     ${cs.map((c, i) => `<button class="opt${c.only ? ' special' : ''}" data-i="${i}">${c.only ? `<small>${ORIGINS[c.only].name}만 가능</small>` : ''}<span class="tags">${rec && rec.index === i ? '<span class="rec">비서실장 추천</span>' : ''}${E.boardNeed(S, ev, c) ? '<span class="need">이사회 결의</span>' : ''}</span>${esc(c.label)}</button>`).join('')}
     <div class="stamp">결재</div><div id="res"></div></div>`);
   bindOpts(ev, cs);
-  if (policy) document.querySelector('#stage .no').textContent = '대표이사 경영활동';
+  if (policy) {
+    document.querySelector('#stage .no').textContent = '대표이사 경영활동';
+    const pv = E.policyPreview(S, ev.id.slice(2));
+    document.querySelector('#stage blockquote').insertAdjacentHTML('afterend', `<div class="pvbox${pv.short ? ' short' : ''}"><b>예상 자금 흐름</b><span>${pvHTML(pv)}</span><span class="muted">지금 현금 ${E.fmt(pv.cashNow)}${pv.short ? ' — 현금이 모자라 시행하면 바로 자금 조달이 필요합니다' : ''}</span></div>`);
+  }
 }
 function bindOpts(ev, cs, banned = []) {
   document.querySelectorAll('#stage .opt[data-i]').forEach((b) => {
