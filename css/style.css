@@ -347,3 +347,11 @@ p.warn { color: #92400e; font-size: 14px; }
 .helpcard details[open] summary::after { content: '－'; }
 .helpcard details p { margin: 8px 0 0; font-size: 14px; line-height: 1.6; word-break: keep-all; color: #374151; }
 .ctl.help { background: #fff; box-shadow: 0 2px 8px rgba(30,30,80,.08); }
+
+/* 숫자 상황판: 주가 카드 바로 아래, 3열로 촘촘하게 */
+.stats { grid-template-columns: repeat(3, 1fr); gap: 6px; padding: 8px; }
+.stat { padding: 9px 10px; border-radius: 12px; min-width: 0; }
+.stat .label { font-size: 12px; }
+.stat .v { font-size: 19px; white-space: nowrap; }
+.stat .muted { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.stat .gauge, .stat .g { margin: 4px 0 2px; }

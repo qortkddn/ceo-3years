@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221q';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221q';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221q';
+import * as E from './engine.js?v=20261221r';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221r';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221r';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -182,15 +182,15 @@ function dashHTML() {
     ${spark(S.caps)}
     <div class="month"><i id="mbar" style="width:${Math.min(100, clock.t / MONTH_MS[clock.speed] * 100)}%"></i></div>
   </div>
-  ${schedHTML()}
   <div class="card stats">
     <div class="stat"><div class="label">현금</div><div class="v">${money(S.fin.cash)}</div></div>
     <div class="stat"><div class="label">연 매출</div><div class="v">${money(E.annualRevenue(S))}</div></div>
     <div class="stat"><div class="label">영업이익률</div><div class="v">${pct(m)}</div>${gauge(quartPos(m, QUARTILES.opMargin), true)}<div class="muted">업종 ${INDUSTRIES[S.industry].margin3y[2]}%</div></div>
     <div class="stat"><div class="label">부채비율</div><div class="v">${pct(dr, 0)}</div>${gauge(quartPos(dr, QUARTILES.debtRatio), true)}<div class="muted">업종 ${E.ind(S).debtRatio}%</div></div>
-    <div class="stat"><div class="label">신용등급</div><div class="v">${RATINGS[S.rating].grade}</div><div class="muted">조달 금리 ${E.rateOf(S) == null ? '조달 불가' : E.rateOf(S).toFixed(1) + '%'}</div></div>
-    <div class="stat"><div class="label">시장점유율</div><div class="v">${pct(S.share)}</div><div class="muted ${shareChg > 0 ? 'up' : shareChg < 0 ? 'down' : ''}">${shareChg ? (shareChg > 0 ? '▲ ' : '▼ ') + Math.abs(shareChg).toFixed(1) + '%p 분기 대비' : '변동 없음'}</div></div>
+    <div class="stat"><div class="label">신용등급</div><div class="v">${RATINGS[S.rating].grade}</div><div class="muted">금리 ${E.rateOf(S) == null ? '조달 불가' : E.rateOf(S).toFixed(1) + '%'}</div></div>
+    <div class="stat"><div class="label">시장점유율</div><div class="v">${pct(S.share)}</div><div class="muted ${shareChg > 0 ? 'up' : shareChg < 0 ? 'down' : ''}">${shareChg ? (shareChg > 0 ? '▲' : '▼') + Math.abs(shareChg).toFixed(1) + '%p 분기' : '변동 없음'}</div></div>
   </div>
+  ${schedHTML()}
   ${econHTML()}
   <div class="card mind">${mind.map(([k, key], i) => { const [t, c] = level(S.g[key]); return `<div class="g${i}"><div class="label between"><span>${k === '이사회' ? '이사회 분위기' : k}</span><span class="lv ${c}">${t}</span></div>${gauge(S.g[key])}</div>`; }).join('')}
     <div class="boardrow"><div class="label">이사회 9석 <span class="muted">우호 ${E.boardCount(S).F} · 중립 ${E.boardCount(S).N} · 비우호 ${E.boardCount(S).H}</span></div>${seatsHTML(S.board)}</div></div>`;
