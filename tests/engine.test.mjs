@@ -421,3 +421,15 @@ test('산재 사망사고 같은 큰 악재는 곧바로 경찰 수사로, 해�
   s.legal = 50;
   assert.equal(E.policyRecommend(s).id, 'compliance');
 });
+
+test('주주환원·경영활동은 금액을 미리 보여주고, 실제 지출과 같다', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'AMT' });
+  for (let i = 0; i < 6; i++) { E.stepMonth(s); s.pending = []; }
+  const o = E.returnOptions(s).find((x) => x.k === 'divUp');
+  const c0 = s.fin.cash; E.shareholderReturn(s, 'divUp');
+  assert.ok(o.amt > 0 && Math.abs(c0 - s.fin.cash - o.amt) < 1e-9 && o.per > 0);
+  s.fin.cash += 10; s.fin.otherAssets -= 10;
+  const pv = E.policyPreview(s, 'repay'); const b0 = s.fin.borrowings;
+  const ev = E.policyEvent(s, 'repay'); E.choose(s, ev, ev.choices[0]);
+  assert.ok(Math.abs((s.fin.borrowings - b0) - pv.borrow) < 1e-9 && pv.debtAfter < pv.debtBefore);
+});

@@ -2,14 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221m';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221m';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221m';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221o';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221o';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221o';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221m';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221m';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221m';
+import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221o';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221o';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221o';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -469,12 +469,30 @@ export function fund(s, id) {
 }
 
 // ---------- 주주환원 ----------
+// 분기 주주환원: 최근 1년 순이익의 몇 %를 (연 기준) 돌려주나 (TEMP)
+export const RETURN_RATE = { div: 0.25, divUp: 0.45, buyback: 0.3, none: 0 };
+export const sharesOf = (s) => TEMP.sharesOut * s.startCap / TEMP.startCapForPrice; // 주가 10만 원 출발 기준 주식 수
+export function returnOptions(s) {
+  const ttm = Math.max(0, s.nets.reduce((a, b) => a + b, 0) * 12 / Math.max(1, s.nets.length)); // 연 환산 순이익
+  const shares = sharesOf(s);
+  return [['div', '배당 유지'], ['divUp', '배당 확대'], ['buyback', '자사주 매입 후 소각'], ['none', '환원 없이 투자 재원으로']].map(([k, label]) => {
+    const amt = ttm * RETURN_RATE[k] / 4;
+    const per = Math.round(amt * 1e12 / shares / 10) * 10;
+    const note = k === 'none' ? '돌려주지 않고 투자에 씁니다 (1년간 이익률 +0.15%p, 주주 신뢰 소폭 하락)'
+      : !amt ? '최근 1년 적자라 재원이 없습니다'
+      : k === 'buyback' ? `${fmt(amt)} 규모 자사주를 사서 소각합니다 (주당 ${per.toLocaleString()}원어치, 연 순이익의 ${RETURN_RATE[k] * 100}%)`
+      : `분기 배당 ${fmt(amt)} · 주당 ${per.toLocaleString()}원 (연 배당성향 ${RETURN_RATE[k] * 100}%)`;
+    return { k, label, amt, per, note };
+  });
+}
 export function shareholderReturn(s, kind) {
   const P = prof(s); P.returns++; if (kind === 'divUp' || kind === 'buyback') P.holder += 1; else if (kind === 'none') P.holder -= 1;
-  const ttm = Math.max(0, s.nets.reduce((a, b) => a + b, 0));
-  if (kind === 'div') { const x = ttm * 0.25 / 4; s.fin.cash -= x; s.fin.equity -= x; s.g.shareholder = clamp(s.g.shareholder + 2, 0, 100); }
-  if (kind === 'divUp') { const x = ttm * 0.45 / 4; s.fin.cash -= x; s.fin.equity -= x; s.g.shareholder = clamp(s.g.shareholder + 5, 0, 100); s.sentiment += 2; }
-  if (kind === 'buyback') { const x = ttm * 0.3 / 4; s.fin.cash -= x; s.fin.equity -= x; s.sentiment += 4; s.g.shareholder = clamp(s.g.shareholder + 3, 0, 100); }
+  const ttm = Math.max(0, s.nets.reduce((a, b) => a + b, 0) * 12 / Math.max(1, s.nets.length)); // 연 환산 순이익
+  const x = ttm * (RETURN_RATE[kind] || 0) / 4;
+  if (x) { s.fin.cash -= x; s.fin.equity -= x; }
+  if (kind === 'div') s.g.shareholder = clamp(s.g.shareholder + 2, 0, 100);
+  if (kind === 'divUp') { s.g.shareholder = clamp(s.g.shareholder + 5, 0, 100); s.sentiment += 2; }
+  if (kind === 'buyback') { s.sentiment += 4; s.g.shareholder = clamp(s.g.shareholder + 3, 0, 100); }
   if (kind === 'none') { s.g.shareholder = clamp(s.g.shareholder - 1.5, 0, 100); s.mods.push({ pp: 0.15, until: s.month + 12 }); } // 남긴 돈을 투자 → 1년간 이익률 소폭 개선
 }
 
@@ -1290,4 +1308,23 @@ export function policyRecommend(s) {
     if (!best || score > best.score) best = { id: o.id, score, why };
   }
   return best || { id: opts.find((o) => o.id === 'rnd')?.id || opts[0].id, why: '당장 급한 불은 없습니다. 장기 경쟁력에 투자하시죠.' };
+}
+
+// ---------- 경영활동 미리보기: 시행하면 현금·부채가 얼마나 움직이나 ----------
+export function policyPreview(s, id) {
+  const c = JSON.parse(JSON.stringify(s));
+  const ev = policyEvent(c, id);
+  const d0 = debtRatio(c), cash0 = c.fin.cash, b0 = c.fin.borrowings, e0 = c.fin.equity;
+  choose(c, ev, ev.choices[0]);
+  const out = { cash: c.fin.cash - cash0, borrow: c.fin.borrowings - b0, equity: c.fin.equity - e0, debtBefore: d0, debtAfter: debtRatio(c), cashNow: cash0 };
+  const lines = [];
+  if (Math.abs(out.borrow) > 0.005 && out.borrow > 0) lines.push(`차입 ${fmt(out.borrow)}`);
+  if (Math.abs(out.cash) > 0.005) lines.push(`현금 ${out.cash > 0 ? '+' : '−'}${fmt(Math.abs(out.cash))}`);
+  if (out.borrow < -0.005) lines.push(`차입금 −${fmt(-out.borrow)}`);
+  if (out.equity > 0.005) lines.push(`자본 +${fmt(out.equity)}`);
+  if (Math.abs(out.debtAfter - out.debtBefore) >= 1) lines.push(`부채비율 ${out.debtBefore.toFixed(0)}% → ${out.debtAfter.toFixed(0)}%`);
+  out.lines = lines;
+  out.text = lines.join(' · ') || '현금이 한꺼번에 나가지 않고, 비용은 이익률로 반영됩니다';
+  out.short = c.fin.cash < 0;
+  return out;
 }

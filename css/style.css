@@ -316,3 +316,9 @@ p.warn { color: #92400e; font-size: 14px; }
 .facts { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px; margin-top: 14px; }
 .facts > div { background: var(--soft, #f6f7fb); border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; font-size: 12px; word-break: keep-all; }
 .facts b { font-size: 15px; }
+.optsub { display: block; font-weight: 500; font-size: 13px; margin-top: 4px; word-break: keep-all; }
+.opt.pol .pv { display: block; margin-top: 6px; font-size: 13px; font-weight: 700; color: var(--accent); word-break: keep-all; }
+.opt.pol .pv.short { color: #dc2626; }
+.pvbox { display: flex; flex-direction: column; gap: 3px; margin: 10px 0; padding: 12px 14px; border-radius: 14px; background: var(--accent-soft); font-size: 14px; word-break: keep-all; }
+.pvbox.short { background: #fef2f2; }
+.seg { white-space: nowrap; }
