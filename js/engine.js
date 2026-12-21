@@ -2,14 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221p';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221p';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221p';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221q';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221q';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221q';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221p';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221p';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221p';
+import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221q';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221q';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221q';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
