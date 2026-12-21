@@ -383,3 +383,5 @@ table.ho td:first-child { color: var(--sub); }
 .price.tup { animation: tup .8s ease; } .price.tdn { animation: tdn .8s ease; }
 @keyframes tup { 0% { color: var(--up); } 100% { color: inherit; } }
 @keyframes tdn { 0% { color: var(--down); } 100% { color: inherit; } }
+.charge { margin: 0 0 10px; padding: 9px 12px; border-radius: 10px; background: #1f2937; color: #fff; font-size: 13px; font-weight: 700; line-height: 1.5; word-break: keep-all; }
+.qa { margin: 8px 0; padding: 8px 10px; border-left: 3px solid #d1d5db; font-size: 13px; line-height: 1.5; word-break: keep-all; color: #374151; }

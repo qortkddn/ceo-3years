@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221x';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221x';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221x';
+import * as E from './engine.js?v=20261221y';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221y';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221y';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -345,9 +345,11 @@ function showCrash(n) {
 }
 function showLegal(p) {
   const c = E.legalCard(S, p.stage);
-  stage(`<div class="card agenda fade legal"><div class="head"><div class="no">⚖️ 법률 리스크</div><h2>${esc(c.title)}</h2></div>
-    <blockquote><span class="who">${esc(c.who)}</span> "${esc(c.text)}"</blockquote>
-    ${c.scold ? `<div class="scold">의원: ${esc(c.scold)}</div>` : ''}
+  const head = `<div class="card agenda fade legal"><div class="head"><div class="no">⚖️ 법률 리스크</div><h2>${esc(c.title)}</h2></div>
+    ${c.charge ? `<div class="charge">${esc(c.charge)}</div>` : ''}
+    <blockquote><span class="who">${esc(c.who)}</span> "${esc(c.text)}"</blockquote>`;
+  if (c.hearing) return showHearing(c, head, 0);
+  stage(`${head}${c.scold ? `<div class="scold">의원: ${esc(c.scold)}</div>` : ''}
     ${c.choices.map((x, i) => `<button class="opt" data-l="${i}">${esc(x.label)}</button>`).join('')}<div id="res"></div></div>`);
   document.querySelectorAll('#stage [data-l]').forEach((b) => b.onclick = () => {
     document.querySelectorAll('#stage [data-l]').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
@@ -356,6 +358,27 @@ function showLegal(p) {
     refreshDash(); save(); feed(`[수사] ${c.title}`);
     document.getElementById('res').innerHTML = `<div class="result fade"><b>${esc(r.text)}</b>${deltasHTML(r.deltas)}${r.next && !r.ended ? `<p class="muted" style="margin:8px 0 0">⏳ 몇 달 뒤 다음 단계가 이어집니다.</p>` : ''}</div>${cont(r.ended ? '엔딩 보기' : '계속')}`;
     document.getElementById('cont').onclick = () => (r.ended ? (save(), renderEnd()) : nextPending());
+  });
+}
+// 청문회: 의원 질문 3개에 차례로 답한다
+function showHearing(c, head, qi, log = '') {
+  const Q = c.hearing, names = ['정무위원회 김 의원', '정무위원회 박 의원', '위원장'];
+  stage(`${head}${log}<div class="scold">${names[qi]}: ${esc(Q.questions[qi])}</div>
+    ${Q.answers.map((a) => `<button class="opt" data-h="${a.k}"><b>${a.label}</b><span class="muted optsub">${esc(a.hint)}</span></button>`).join('')}<div id="res"></div></div>`);
+  document.querySelectorAll('#stage [data-h]').forEach((b) => b.onclick = () => {
+    document.querySelectorAll('#stage [data-h]').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
+    b.classList.add('chosen');
+    const r = E.hearingAnswer(S, qi, b.dataset.h);
+    refreshDash(); save();
+    const line = `<div class="qa"><span class="muted">${names[qi]}</span> ${esc(Q.questions[qi])}<br><b>답변: ${esc(Q.answers.find((a) => a.k === b.dataset.h).label)}</b> — ${esc(r.text)}</div>`;
+    if (qi < 2) {
+      document.getElementById('res').innerHTML = `<div class="result fade"><b>${esc(r.text)}</b>${deltasHTML(r.deltas)}</div>${cont('다음 질문')}`;
+      document.getElementById('cont').onclick = () => showHearing(c, head, qi + 1, log + line);
+    } else {
+      feed(`[청문회] ${r.end}`);
+      document.getElementById('res').innerHTML = `<div class="result fade"><b>${esc(r.text)}</b><p style="margin:8px 0 0"><b>${esc(r.end)}</b></p>${deltasHTML(r.deltas)}</div>${cont()}`;
+      document.getElementById('cont').onclick = nextPending;
+    }
   });
 }
 function forecastHTML() {

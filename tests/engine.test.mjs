@@ -334,7 +334,7 @@ test('재무 위기가 이어지면 워크아웃(부도)으로 끝난다', () =>
 test('화면 코드에서 호출하는 함수가 모두 정의돼 있다', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
-  for (const fn of ['showFollowup', 'showContest', 'showHelp', 'showFlash', 'showPolicies', 'showLegal', 'showCrash', 'renderAgenda', 'quietLine', 'advance', 'planMonth', 'frame', 'refreshNext', 'showSchedule', 'showStance', 'econHTML']) assert.ok(src.includes(`function ${fn}(`), fn);
+  for (const fn of ['showHearing', 'showFollowup', 'showContest', 'showHelp', 'showFlash', 'showPolicies', 'showLegal', 'showCrash', 'renderAgenda', 'quietLine', 'advance', 'planMonth', 'frame', 'refreshNext', 'showSchedule', 'showStance', 'econHTML']) assert.ok(src.includes(`function ${fn}(`), fn);
 });
 
 test('증시 급락은 1년에 한 번꼴로 오고, 실적과 상관없이 주가를 끌어내린다', () => {
@@ -494,4 +494,20 @@ test('2단계: 마케팅과 R&D는 서로 다른 결과표, 나쁜 결과는 고
     for (let m = 0; m < 7; m++) { E.stepMonth(s); for (const p of s.pending) if (p.tier) { tiers[p.tier] = (tiers[p.tier] || 0) + 1; if (p.respond) { const r = E.followupChoose(s, p, '0'); assert.ok(r.text); } } s.pending = []; }
   }
   assert.ok(Object.keys(tiers).length >= 4, JSON.stringify(tiers));
+});
+
+test('3단계: 내가 한 결재가 혐의가 되고, 청문회에서 증거가 센데 부인하면 위증 고발', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'SIN' });
+  E.stepMonth(s); s.pending = [];
+  const ev = { id: 'C5', title: '대주주의 계열사 지원 요청', kind: 'politics', choices: [] };
+  E.choose(s, ev, { label: '몰아준다', effects: { risk: 20 }, result: '' });
+  s.case = { stage: 'hearing', heat: 60, own: true, next: 0 };
+  // attachCharge는 수사 시작 때 불린다 — 여기서는 혐의 문구를 직접 확인
+  s.case.charge = '업무상 배임'; s.case.evidence = 95;
+  let perj = false;
+  for (let i = 0; i < 30 && !perj; i++) { const t = JSON.parse(JSON.stringify(s)); t.rng = E.hashSeed('P' + i); for (let q = 0; q < 3; q++) { const r = E.hearingAnswer(t, q, 'deny'); if (r.end && /위증/.test(r.end)) perj = true; } }
+  assert.ok(perj, '증거가 센데 부인하면 위증 고발이 나와야 함');
+  const q = E.legalCard(s, 'hearing');
+  assert.ok(q.hearing.questions.length === 3 && q.charge.includes('업무상 배임'));
+  s.case.stage = 'raid'; assert.ok(E.scheduleOptions(s).find((o) => o.key === 'overseas').off === '출국금지 중');
 });
