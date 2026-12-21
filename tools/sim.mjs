@@ -39,6 +39,7 @@ function play(seed, origin, industry, policy) {
       else pick = opts[Math.floor(E.rand(s) * opts.length)];
       if (pick) { const ev = E.policyEvent(s, pick.id), c = ev.choices[0]; if (!E.boardNeed(s, ev, c) || E.boardVote(s, ev, c).pass) E.choose(s, ev, c); else E.boardReject(s, ev); }
     }
+    for (let k = 0; k < 3; k++) E.tick(s); // 달 중간 출렁임
     E.stepMonth(s);
     while (s.pending.length && !s.ended) {
       const p = s.pending.shift();

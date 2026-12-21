@@ -117,7 +117,19 @@ export const FLASH = [
   { id: 'N20', tone: 'legal', title: '금감원 감리 착수', text: '금융감독원이 회계 처리에 대한 감리에 들어갔다.', effects: { sentiment: -2, legal: 8, risk: 5 } },
   { id: 'N21', tone: 'legal', title: '노동부 특별근로감독', text: '고용노동부가 장시간 근로 의혹으로 특별근로감독을 시작했다.', effects: { morale: -3, reputation: -3, legal: 6 } },
 ];
-export const FLASH_CHANCE = 0.35;
+// 억까·억빠: 실적과 상관없이 주가만 크게 움직인다 (capJump: 즉시 주가 변화율)
+FLASH.push(
+  { id: 'K1', tone: 'bad', title: '동명 회사 악재에 동반 폭락', text: '이름이 비슷한 코스닥 회사의 상장폐지 소식에 우리 주가까지 덩달아 빠졌다. 해명 공시를 냈지만 늦었다.', effects: { capJump: -0.08, sentiment: -1 } },
+  { id: 'K2', tone: 'bad', title: '해외 공매도 리포트', text: '해외 공매도 펀드가 "회계가 수상하다"는 보고서를 냈다. 근거는 약하지만 주가는 먼저 반응했다.', effects: { capJump: -0.12, shareholder: -3 } },
+  { id: 'K3', tone: 'bad', title: '지수 편출', text: '글로벌 지수 정기 변경에서 우리 회사가 빠졌다. 지수를 따라가는 자금이 기계적으로 팔고 나간다.', effects: { capJump: -0.07 } },
+  { id: 'K4', tone: 'bad', title: '대주주 블록딜', text: '대주주 측이 장 마감 뒤 지분 일부를 대량으로 팔았다. 물량 부담에 주가가 밀렸다.', effects: { capJump: -0.06, board: -2 } },
+  { id: 'K5', tone: 'bad', title: '증권사 리포트 오류', text: '대형 증권사가 실적 숫자를 잘못 적은 리포트를 냈다. 정정됐지만 이미 주가는 빠진 뒤였다.', effects: { capJump: -0.05 } },
+  { id: 'K6', tone: 'good', title: '개미들의 밈 주식 열풍', text: '온라인 커뮤니티에서 우리 회사가 "저평가 우량주"로 입소문이 났다. 개인 매수세가 몰린다.', effects: { capJump: 0.12, sentiment: 2 } },
+  { id: 'K7', tone: 'good', title: 'AI 수혜주로 오인', text: '사업 연관성이 적은데도 "AI 수혜주"로 묶이며 주가가 급등했다. 회사는 조용히 지켜보는 중이다.', effects: { capJump: 0.1 } },
+  { id: 'K8', tone: 'good', title: '해외 유명 투자자 지분 매입', text: '해외 유명 투자자가 우리 지분 5%를 샀다고 공시했다. 시장이 열광했다.', effects: { capJump: 0.09, shareholder: 4 } },
+  { id: 'K9', tone: 'good', title: '글로벌 지수 편입', text: '글로벌 지수에 새로 편입됐다. 지수를 따라가는 자금이 들어온다.', effects: { capJump: 0.07, shareholder: 2 } },
+);
+export const FLASH_CHANCE = 0.4;
 
 // ---------- 증시 활황 (1년 반에 한 번꼴) ----------
 export const RALLIES = [
