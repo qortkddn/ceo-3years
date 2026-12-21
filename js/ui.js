@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221s';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221s';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221s';
+import * as E from './engine.js?v=20261221t';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221t';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221t';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -170,7 +170,6 @@ function dashHTML() {
     </div>
     <div class="row"><button class="ctl" id="hr">인사</button><button class="ctl" id="rank">순위</button>${S.term >= 2 ? '<button class="ctl" id="retire">은퇴</button>' : ''}<button class="ctl help" id="help" aria-label="도움말">?</button></div>
   </div>
-  <div id="nextbar" class="nextbar"></div>
   </div>
   <div class="card ticker">
     <div class="between"><span class="name">${esc(S.company)}</span><span class="pill">${S.term}기 · ${S.year}.${String(S.mon).padStart(2, '0')}</span></div>
@@ -373,6 +372,7 @@ function bindDash() {
 }
 function renderPlay() {
   app.innerHTML = `<div id="dash">${dashHTML()}</div><div id="feed" class="card feed"></div>
+    <div id="nextbar" class="nextbar"></div>
     <div id="sheet" class="sheet" hidden><div class="backdrop"></div><div class="panel" id="stage" role="dialog" aria-modal="true"></div></div>`;
   bindDash(); refreshNext();
 }

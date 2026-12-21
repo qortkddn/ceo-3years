@@ -355,3 +355,8 @@ p.warn { color: #92400e; font-size: 14px; }
 .stat .v { font-size: 19px; white-space: nowrap; }
 .stat .muted { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .stat .gauge, .stat .g { margin: 4px 0 2px; }
+
+/* 다음 달 바는 다시 화면 아래에 (위에는 조작 버튼만 고정) */
+.nextbar { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(14px + env(safe-area-inset-bottom)); width: min(440px, calc(100% - 20px)); z-index: 20;
+  margin: 0; border-radius: 22px; box-shadow: 0 8px 30px rgba(30,30,80,.18); background: rgba(255,255,255,.96); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+#feed { margin-bottom: 130px; }
