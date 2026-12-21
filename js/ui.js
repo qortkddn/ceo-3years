@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221o';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221o';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221o';
+import * as E from './engine.js?v=20261221p';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221p';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221p';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -642,15 +642,18 @@ function lockOpts(b) {
   document.querySelectorAll('#stage .opt').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
   b.classList.add('chosen');
 }
-function decide(ev, cs, i, b, banned, revised = false) {
-  const c = revised ? E.scaledChoice(cs[i]) : cs[i];
+function decide(ev, cs, i, b, banned, mod = {}) {
+  const base = mod.revised ? E.scaledChoice(cs[i]) : cs[i];
+  const c = mod.c || base;
   if (c.cancel) return resume();
   lockOpts(b);
   const need = E.boardNeed(S, ev, c);
   if (!need) return execute(ev, c, '결재');
   const v = E.boardVote(S, ev, c);
+  const used = mod.used || [];
   const box = document.getElementById('res');
-  box.innerHTML = `<div class="result fade vote"><div class="between"><b>이사회 상정${revised ? ' (규모 축소)' : ''}</b><span class="muted">${need.quorum === 'twoThirds' ? '3분의 2 이상 찬성' : '과반 찬성'} 필요</span></div>
+  box.innerHTML = `<div class="result fade vote"><div class="between"><b>이사회 ${used.length || mod.revised ? '재표결' : '상정'}${mod.revised ? ' (규모 축소)' : ''}</b><span class="muted">${need.quorum === 'twoThirds' ? '3분의 2 이상 찬성' : '과반 찬성'} 필요</span></div>
+    ${mod.note ? `<p class="muted" style="margin:6px 0 0">${esc(mod.note)}</p>` : ''}
     ${seatsHTML(S.board, true)}<div class="tally num" id="tally">표결 중…</div><p class="muted law">${esc(need.law)}</p></div>`;
   box.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   animateVotes(v.votes, () => {
@@ -659,12 +662,23 @@ function decide(ev, cs, i, b, banned, revised = false) {
     E.boardReject(S, ev); refreshDash(); save();
     const stamp = document.querySelector('#stage .stamp'); stamp.textContent = '부결'; stamp.classList.add('on', 'no');
     feed(`「${ev.title}」 ${c.label} — 이사회 부결`);
-    const canRevise = !revised && JSON.stringify(E.scaledChoice(cs[i]).effects) !== JSON.stringify(cs[i].effects);
-    box.insertAdjacentHTML('beforeend', `<div class="row" style="margin-top:12px">
-      ${canRevise ? '<button class="btn ghost" id="revise">규모를 줄여 재상정</button>' : ''}<button class="btn ghost" id="other">다른 안 고르기</button></div>`);
+    const canRevise = !mod.revised && JSON.stringify(E.scaledChoice(cs[i]).effects) !== JSON.stringify(cs[i].effects);
+    const cards = E.negotiationCards(S, used);
+    box.insertAdjacentHTML('beforeend', `<div class="nego fade"><div class="label">협상 카드</div>
+      ${cards.map((k) => `<button class="opt negc" data-n="${k.id}" ${k.off ? 'disabled' : ''}><span class="ic">${k.icon}</span><span><b>${k.label}</b><span class="muted">${esc(k.off || k.desc)}</span></span></button>`).join('')}
+      <div class="row" style="margin-top:8px">${canRevise ? '<button class="btn ghost" id="revise">규모를 줄여 재상정</button>' : ''}<button class="btn ghost" id="other">다른 안 고르기</button></div></div>`);
     const again = () => { stamp.classList.remove('on', 'no'); stamp.textContent = '결재'; box.innerHTML = ''; };
-    if (canRevise) document.getElementById('revise').onclick = () => { again(); decide(ev, cs, i, b, banned, true); };
+    if (canRevise) document.getElementById('revise').onclick = () => { again(); decide(ev, cs, i, b, banned, { revised: true, used }); };
     document.getElementById('other').onclick = () => { again(); b.classList.remove('chosen'); bindOpts(ev, cs, [...banned, i]); };
+    document.querySelectorAll('#res [data-n]').forEach((x) => x.onclick = () => {
+      const id = x.dataset.n, r = E.negotiate(S, ev, c, id);
+      refreshDash(); save(); feed(`협상: ${cards.find((k) => k.id === id).label}`);
+      if (id === 'delay') {
+        box.innerHTML = `<div class="result fade"><b>${esc(r.text)}</b>${deltasHTML(r.deltas)}<p class="muted" style="margin:8px 0 0">⏳ 다음 달 이사회에 다시 올라옵니다.</p></div>${cont('계속 ▶')}`;
+        stamp.textContent = '보류'; return (document.getElementById('cont').onclick = resume);
+      }
+      again(); decide(ev, cs, i, b, banned, { c: r.c, used: [...used, id], revised: mod.revised, note: r.text });
+    });
   });
 }
 function animateVotes(votes, done) {
