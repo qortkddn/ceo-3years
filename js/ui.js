@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221l';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221l';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221l';
+import * as E from './engine.js?v=20261221m';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221m';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221m';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -241,8 +241,8 @@ function showPolicies() {
   pause();
   const left = E.policiesLeft(S);
   stage(`<div class="card fade"><div class="between"><h2 style="margin:0">경영활동</h2><span class="pill2${left ? '' : ' off'}">올해 ${left}번 남음</span></div>
-    <p class="muted" style="margin:6px 0 4px">대표이사만 쓸 수 있는 큰 정책입니다. 1년에 ${E.POLICY_PER_YEAR}번까지, 이사회 결의가 필요한 것도 있습니다.</p>
-    ${E.policyOptions(S).map((o) => `<button class="opt pol" data-p="${o.id}" ${o.off ? 'disabled' : ''}><span class="ic">${o.icon}</span><span><b>${o.title}</b>${o.big ? ' <span class="need">이사회 결의</span>' : ''}<span class="muted">${esc(o.off || o.desc)}</span></span></button>`).join('')}
+    <p class="muted" style="margin:6px 0 4px">대표이사만 쓸 수 있는 큰 정책입니다. 1년에 ${E.POLICY_PER_YEAR}번(분기에 한 번꼴)까지, 같은 정책은 1년에 한 번입니다.</p>
+    ${(() => { const r = left ? E.policyRecommend(S) : null; return (r ? adviceBox(r.why) : '') + E.policyOptions(S).sort((a, b) => (r && b.id === r.id) - (r && a.id === r.id)).map((o) => `<button class="opt pol" data-p="${o.id}" ${o.off ? 'disabled' : ''}><span class="ic">${o.icon}</span><span>${r && r.id === o.id ? '<span class="rec">비서실장 추천</span> ' : ''}<b>${o.title}</b>${o.big ? ' <span class="need">이사회 결의</span>' : ''}<span class="muted">${esc(o.off || o.desc)}</span></span></button>`).join(''); })()}
     <button class="btn ghost" id="back" style="margin-top:12px">닫기</button></div>`);
   document.getElementById('back').onclick = resume;
   document.querySelectorAll('#stage [data-p]').forEach((b) => b.onclick = () => renderAgenda(E.policyEvent(S, b.dataset.p), true));
