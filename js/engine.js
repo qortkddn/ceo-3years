@@ -2,14 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221l';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221l';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221l';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221m';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221m';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221m';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221l';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221l';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221l';
+import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221m';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221m';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221m';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -77,7 +77,7 @@ export function newGame({ name, origin, seed, industry: chosen = 'random', advis
     age: TEMP.startAge[origin], year: 2027, mon: 4, // 3월 주총에서 선임 → 4월부터 경영
     month: 0, term: 1, termMonth: 0,
     fin: { cash, otherAssets: assets - cash, borrowings, otherLiab: liab - borrowings, equity, inflated: 0 },
-    marketSize: revenue / (TEMP.startShare * shareMul / 100), share: TEMP.startShare * shareMul,
+    marketSize: revenue / (TEMP.startShare * shareMul / 100), share: TEMP.startShare * shareMul, startShare: TEMP.startShare * shareMul,
     marginBase: base, cycle: startMargin - base, amp, mods: [],
     baseRate: BASE_RATE, rating: 0, stance: 0, stanceSince: -99,
     g: { ...ORIGINS[origin].gauges }, risk: 0,
@@ -1062,8 +1062,8 @@ export function marketView(s) {
 }
 
 // ---------- 법률 리스크 → 의혹 → 압수수색 → 청문회 → 영장심사 → 재판 (TEMP) ----------
-const STAGE_NEXT = { allegation: 'raid', raid: 'hearing', hearing: 'warrant', warrant: 'trial' };
-const STAGE_CLEAR = { allegation: 22, raid: 32, hearing: 42 }; // 혐의 무게가 이보다 낮으면 그 단계에서 종결
+const STAGE_NEXT = { allegation: 'raid', raid: 'hearing', police: 'hearing', hearing: 'warrant', warrant: 'trial' };
+const STAGE_CLEAR = { allegation: 22, raid: 32, police: 30, hearing: 42 }; // 혐의 무게가 이보다 낮으면 그 단계에서 종결
 function stepLegal(s) {
   s.legal = (s.legal || 0) * 0.99;
   if (!s.case) {
@@ -1078,13 +1078,13 @@ function stepLegal(s) {
 export function legalCard(s, stage) {
   const L = LEGAL[stage];
   if (!L) return { stage, title: '1심 선고', who: '법원', text: '재판부가 판결을 선고합니다.', choices: [{ label: '선고를 듣는다' }] };
-  const text = L.textBy ? L.textBy[s.case?.own ? 'own' : 'target'] : L.text;
+  const text = (s.case?.why && (stage === 'police' || stage === 'hearing') ? s.case.why + ' ' : '') + (L.textBy ? L.textBy[s.case?.own ? 'own' : 'target'] : L.text);
   const scold = L.scolds ? L.scolds[Math.floor(rand(s) * L.scolds.length)] : null;
   return { stage, title: L.title, who: L.who, text, scold, choices: L.choices };
 }
 export function legalChoose(s, stage, idx) {
   const c = s.case; if (!c) return null;
-  if (stage === 'allegation') prof(s).cases++;
+  if (stage === 'allegation' || (stage !== 'raid' && stage !== 'warrant' && stage !== 'trial' && s.case.why && !s.case.counted)) { prof(s).cases++; s.case.counted = true; }
   const b = snap(s);
   const L = LEGAL[stage];
   let text = '', ended = null;
@@ -1111,9 +1111,9 @@ export function legalChoose(s, stage, idx) {
     else if (r < pFree + pPrison) { text = '징역 실형이 선고됐다. 법정 구속됐다.'; addLog(s, '1심에서 실형을 선고받고 법정 구속됐다.', true); s.case = null; endGame(s, 'jailed'); ended = 'jailed'; }
     else { text = '징역형에 집행유예가 선고됐다. 자리는 지켰지만 상처가 깊다.'; applyEffects(s, { reputation: -15, board: -15, shareholder: -10, sentiment: -4 }); s.case = null; s.legal *= 0.3; }
   } else if (c.heat < STAGE_CLEAR[stage]) {
-    text += ` ${stage === 'allegation' ? '수사기관이 내사를 종결했다.' : stage === 'raid' ? '검찰이 무혐의 처분을 내렸다.' : '검찰이 불기소를 결정했다.'}`;
+    text += ` ${stage === 'allegation' ? '수사기관이 내사를 종결했다.' : stage === 'raid' ? '검찰이 무혐의 처분을 내렸다.' : stage === 'police' ? '경찰이 대표이사는 입건하지 않기로 했다.' : '청문회는 질타로 끝났고, 검찰은 불기소를 결정했다.'}`;
     applyEffects(s, { reputation: 3, sentiment: 2 }); s.case = null; s.legal *= 0.5;
-  } else { c.stage = STAGE_NEXT[stage]; c.next = s.month + 2 + Math.floor(rand(s) * 2); }
+  } else { c.stage = STAGE_NEXT[stage]; c.next = s.month + 2 + Math.floor(rand(s) * 2); c.why = null; }
   if (s.case) c.heat = clamp(c.heat, 0, 100);
   addLog(s, `[수사] ${legalCard(s, stage).title}: ${text}`, true);
   return { text, deltas: diff(b, snap(s)), ended, next: s.case ? s.case.stage : null };
@@ -1164,6 +1164,11 @@ function stepFlash(s) {
   applyEffects(s, f.effects);
   s.pending.push({ type: 'flash', tone: f.tone, title: f.title, text: f.text, deltas: diff(b, snap(s)) });
   addLog(s, `[${f.tone === 'good' ? '호재' : f.tone === 'bad' ? '악재' : '사법'}] ${f.title}`);
+  // 큰 사고·논란은 곧바로 경찰 수사나 국회 청문회로 이어진다
+  if (f.trigger) {
+    if (s.case) s.case.heat = clamp(s.case.heat + 8, 0, 100);
+    else { s.case = { stage: f.trigger, heat: 15 + (s.legal || 0) * 0.35 + rand(s) * 10, own: true, next: s.month + 1, why: f.why }; }
+  }
 }
 
 // ---------- 취임 브리핑 ----------
@@ -1253,4 +1258,36 @@ export function ceoProfile(s) {
       ['수사 받은 횟수', `${P.cases}회`], ['경영 성과', `${(s.miles || []).length}개`],
     ],
   };
+}
+
+// ---------- 경영활동 추천 (비서실장) ----------
+export function policyRecommend(s) {
+  const opts = policyOptions(s).filter((o) => !o.off);
+  if (!opts.length) return null;
+  const i = ind(s), dr = debtRatio(s), env = envScore(s);
+  const cashRich = s.fin.cash > assetsOf(s) * 0.12, cashLow = s.fin.cash < assetsOf(s) * TEMP.minCashToAssets * 2;
+  const mOk = margin(s) >= i.margin3y[2];
+  const sc = {
+    repay: dr > i.debtRatio * 1.1 || s.rating >= 2 ? [5, `부채비율이 ${dr.toFixed(0)}%로 업종 평균(${i.debtRatio}%)보다 높습니다. 빚부터 줄이시죠.`] : [0],
+    compliance: (s.legal || 0) > 25 || s.case ? [6, '사법 리스크가 쌓여 있습니다. 지금 준법경영을 강화해야 수사로 번지지 않습니다.'] : [0],
+    sell: cashLow ? [5, '현금이 바닥입니다. 비핵심 자산을 팔아 숨통을 틔우시죠.'] : [0],
+    payout: cashRich && s.g.shareholder < 60 ? [4, '현금이 넉넉한데 주주 신뢰가 아쉽습니다. 돌려드릴 때입니다.'] : [0],
+    newbiz: env > 0.3 && cashRich && dr < i.debtRatio * 1.2 ? [4, '업황이 좋고 돈도 있습니다. 미래 먹거리에 걸어볼 만합니다.'] : [0],
+    mna: env > 0.2 && dr < i.debtRatio * 0.9 && s.rating <= 1 ? [4, '빚이 적고 등급이 좋아 지금이 인수하기 좋은 때입니다.'] : [0],
+    restructure: !mOk && env < 0 ? [4, '업황이 꺾이는데 이익률이 업종 평균보다 낮습니다. 비용을 줄여야 합니다.'] : [0],
+    launch: env >= -0.2 && s.share < 18 ? [3, '점유율을 끌어올릴 한 방이 필요합니다. 신제품을 내시죠.'] : [0],
+    marketing: s.share < (s.startShare ?? 15) ? [3, '취임 때보다 점유율이 줄었습니다. 마케팅으로 되찾으시죠.'] : [0],
+    rnd: env < 0.3 ? [2, '당장보다 2~3년 뒤를 보고 기술에 투자할 때입니다.'] : [0],
+    equity: dr > i.debtRatio * 1.6 && s.g.shareholder >= 55 ? [3, '빚이 너무 많습니다. 주주 신뢰가 남아 있을 때 증자로 자본을 늘리시죠.'] : [0],
+    offshore: !mOk && env < 0.3 ? [1, '원가 경쟁력이 떨어집니다. 생산기지 이전도 방법입니다.'] : [0],
+  };
+  const bias = { finance: { payout: 1.5, repay: 1, equity: 1, mna: 1 }, principle: { compliance: 2, repay: 1.5 }, field: { rnd: 1.5, launch: 1.5, marketing: 1 } }[s.advisor?.type] || {};
+  let best = null;
+  for (const o of opts) {
+    const [v, why] = sc[o.id] || [0];
+    if (!v) continue;
+    const score = v + (bias[o.id] || 0);
+    if (!best || score > best.score) best = { id: o.id, score, why };
+  }
+  return best || { id: opts.find((o) => o.id === 'rnd')?.id || opts[0].id, why: '당장 급한 불은 없습니다. 장기 경쟁력에 투자하시죠.' };
 }

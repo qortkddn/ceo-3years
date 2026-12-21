@@ -355,13 +355,13 @@ test('법률 리스크: 꼼수가 쌓이면 수사, 영장심사에서 구속되
   assert.equal(c.case, null, '혐의가 가벼우면 내사 종결');
 });
 
-test('경영활동: 1년에 2번, 부채 상환은 차입금을 줄인다', () => {
+test('경영활동: 1년에 4번, 부채 상환은 차입금을 줄인다', () => {
   const s = E.newGame({ name: 'x', origin: 'hired', seed: 'PO-1' });
   s.fin.cash += 10; s.fin.otherAssets -= 10;
   const b0 = s.fin.borrowings;
   const ev = E.policyEvent(s, 'repay'); E.choose(s, ev, ev.choices[0]);
   assert.ok(s.fin.borrowings < b0);
-  const ev2 = E.policyEvent(s, 'rnd'); E.choose(s, ev2, ev2.choices[0]);
+  for (const id of ['rnd', 'launch', 'marketing']) { const e2 = E.policyEvent(s, id); E.choose(s, e2, e2.choices[0]); }
   assert.equal(E.policiesLeft(s), 0);
   assert.ok(E.policyOptions(s).every((o) => o.off));
   const f = s.fin; assert.ok(Math.abs(f.cash + f.otherAssets - (f.borrowings + f.otherLiab + f.equity)) < 1e-6);
@@ -404,4 +404,20 @@ test('연임을 거듭할수록 어려워진다 / 퇴임하면 CEO 유형이 나
   const P = E.ceoProfile(g);
   assert.ok(P.type && P.desc && Object.keys(P.axes).length === 5);
   for (const v of Object.values(P.axes)) assert.ok(v >= 0 && v <= 100);
+});
+
+test('산재 사망사고 같은 큰 악재는 곧바로 경찰 수사로, 해킹은 국회 청문회로 / 경영활동 추천', async () => {
+  const { FLASH } = await import('../data/crisis.js');
+  assert.equal(FLASH.find((f) => f.id === 'N16').trigger, 'police');
+  assert.equal(FLASH.find((f) => f.id === 'N11').trigger, 'hearing');
+  // 수시 뉴스가 사망사고를 고를 때까지 돌려 본다
+  let found = null;
+  for (let g = 0; g < 400 && !found; g++) {
+    const s = E.newGame({ name: 'x', origin: 'hired', seed: 'TR' + g });
+    for (let m = 0; m < 24 && !found; m++) { E.stepMonth(s); if (s.pending.some((p) => p.title === '산업재해 사망사고')) found = s; s.pending = []; }
+  }
+  assert.ok(found && found.case && ['police', 'hearing', 'warrant', 'trial', 'raid'].includes(found.case.stage));
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'REC' });
+  s.legal = 50;
+  assert.equal(E.policyRecommend(s).id, 'compliance');
 });
