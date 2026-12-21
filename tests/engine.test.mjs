@@ -433,3 +433,17 @@ test('주주환원·경영활동은 금액을 미리 보여주고, 실제 지출
   const ev = E.policyEvent(s, 'repay'); E.choose(s, ev, ev.choices[0]);
   assert.ok(Math.abs((s.fin.borrowings - b0) - pv.borrow) < 1e-9 && pv.debtAfter < pv.debtBefore);
 });
+
+test('이사회 협상 카드: 설득·조건 수용은 재표결을 돕고, 다음 달 재상정하면 안건이 돌아온다', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'NEG' });
+  E.stepMonth(s); s.pending = [];
+  const ev = E.policyEvent(s, 'mna'), c = ev.choices[0];
+  const cards = E.negotiationCards(s, ['persuade']);
+  assert.ok(cards.find((k) => k.id === 'persuade').off && cards.find((k) => k.id === 'holder'));
+  const r = E.negotiate(s, ev, c, 'conditions');
+  assert.ok(r.c.sway >= 3 && s.strictUntil > s.month);
+  E.negotiate(s, ev, c, 'delay');
+  E.stepMonth(s); s.pending = [];
+  const back = E.drawEvent(s);
+  assert.ok(back && back.id === 'P-mna' && back.deferred);
+});

@@ -2,14 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221o';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221o';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221o';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221p';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221p';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221p';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221o';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221o';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221o';
+import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221p';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221p';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221p';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -369,6 +369,11 @@ export function applyEffects(s, e = {}, from = null) {
 
 // ---------- 사건 ----------
 export function drawEvent(s) {
+  if (s.deferred && s.month >= s.deferred.at) {
+    const id = s.deferred.id; s.deferred = null;
+    const ev = id.startsWith('P-') ? policyEvent(s, id.slice(2)) : EVENTS.find((e) => e.id === id);
+    if (ev) return { ...ev, deferred: true };
+  }
   if (rand(s) < 0.12) {
     const pool = SHOCKS.filter((x) => (!x.industries || x.industries.includes(s.industry)) && (!x.cond || eventCond(s, x.cond)) && (!x.rare || rand(s) < 0.3));
     const sh = pick(s, pool);
@@ -671,7 +676,8 @@ export function boardNeed(s, ev, c) {
 // 안건이 얼마나 무리한가 (0~1): 중립 이사의 판단 기준
 function riskiness(s, ev, c) {
   const f = features(c);
-  let r = 0.12; // 큰 안건은 기본적으로 검토 부담이 있다 (TEMP)
+  let r = 0.2; // 큰 안건은 기본적으로 검토 부담이 있다 (TEMP)
+  if (s.strictUntil && s.month < s.strictUntil) r += 0.12; // 조건부 승인 뒤에는 이사회가 더 깐깐하다
   if (f.risk > 0 || f.inflate > 0) r += 0.35;
   if (c.borrow && debtRatio(s) > ind(s).debtRatio * 1.3) r += 0.25;
   if (c.effects?.issueEquity) r += 0.1;
@@ -693,9 +699,17 @@ export function boardVote(s, ev, c) {
   const risk = riskiness(s, ev, c);
   const mood = (s.g.board - 50) / 150;
   const votes = s.board.map((d) => {
-    const p = d.stance === 'F' ? 0.97 - risk * 0.25 : d.stance === 'N' ? 0.86 - risk * 1.0 + mood : 0.3 - risk * 0.3 + mood;
-    return { ...d, yes: rand(s) < clamp(p, 0.02, 0.99) };
+    const p = d.stance === 'F' ? 0.97 - risk * 0.25 : d.stance === 'N' ? 0.8 - risk * 1.0 + mood : 0.25 - risk * 0.3 + mood;
+    let yes = rand(s) < clamp(p, 0.02, 0.99);
+    if (c.force && d.stance !== 'H') yes = true;                 // 오너 권한으로 밀어붙이기
+    if (c.insideYes && d.kind === 'inside' && rand(s) < 0.7) yes = true; // 대주주가 사내이사 표를 모아 줌 (다 따르지는 않음)
+    return { ...d, yes };
   });
+  // 설득·조건 수용: 반대표 일부를 돌린다 (중립 먼저)
+  for (let k = 0; k < (c.sway || 0); k++) {
+    const t = votes.filter((v) => !v.yes).sort((a, b) => (a.stance === 'N' ? 0 : 1) - (b.stance === 'N' ? 0 : 1))[0];
+    if (t && rand(s) < 0.85) t.yes = true;
+  }
   const yes = votes.filter((v) => v.yes).length;
   const pass = need.quorum === 'twoThirds' ? yes >= 6 : yes >= 5;
   return { need, votes, yes, no: 9 - yes, pass, risk };
@@ -1327,4 +1341,27 @@ export function policyPreview(s, id) {
   out.text = lines.join(' · ') || '현금이 한꺼번에 나가지 않고, 비용은 이익률로 반영됩니다';
   out.short = c.fin.cash < 0;
   return out;
+}
+
+// ---------- 부결 뒤 협상 카드 (TEMP: 효과는 게임 설정값) ----------
+export function negotiationCards(s, used = []) {
+  const cards = [
+    { id: 'persuade', icon: '🤝', label: '반대 이사 설득', desc: '이번 달 일정 1칸을 써서 반대 이사를 따로 만납니다. 1~2표를 돌릴 수 있습니다.', off: (s.slots ?? 2) < 1 ? '이번 달 일정을 다 썼습니다' : null },
+    { id: 'conditions', icon: '📜', label: '조건부 승인 수용', desc: '분기별 보고·성과 미달 시 철회 조건을 받아들입니다. 통과 가능성이 크게 오르지만, 6개월간 큰 안건이 더 까다로워집니다.' },
+    s.origin === 'owner'
+      ? { id: 'force', icon: '👑', label: '오너 권한으로 밀어붙이기', desc: '거의 통과합니다. 대신 "이사회 무력화" 비판으로 평판이 떨어지고 법률 리스크가 쌓입니다.' }
+      : { id: 'holder', icon: '🏛️', label: '대주주에게 지원 요청', desc: '대주주가 사내이사 표를 모아 줍니다. 대신 대주주에게 빚을 져서, 몇 달 뒤 보답을 요구받습니다.' },
+    { id: 'delay', icon: '⏳', label: '다음 달 재상정', desc: '한 달 뒤 같은 안건을 다시 올립니다. 그사이 상황이 바뀔 수 있습니다.' },
+  ];
+  return cards.map((c) => ({ ...c, off: c.off || (used.includes(c.id) ? '이미 썼습니다' : null) }));
+}
+export function negotiate(s, ev, c, id) {
+  const b = snap(s);
+  let c2 = { ...c }, text = '';
+  if (id === 'persuade') { s.slots = Math.max(0, (s.slots ?? 2) - 1); c2.sway = (c.sway || 0) + 1 + (rand(s) < 0.5 ? 1 : 0); text = '반대 이사들을 한 명씩 만나 설명했다.'; }
+  if (id === 'conditions') { c2.sway = (c.sway || 0) + 3; s.strictUntil = s.month + 6; applyEffects(s, { shareholder: -1 }); text = '이사회가 내건 조건을 받아들였다. 앞으로 6개월은 일거수일투족을 보고해야 한다.'; }
+  if (id === 'holder') { c2.insideYes = true; applyEffects(s, { later: [{ after: 5, text: '대주주가 지난번 지원에 대한 보답으로 계열사와의 거래를 요구했다. 정중히 거절하자 분위기가 싸늘해졌다.', effects: { board: -8 } }] }); text = '대주주 측이 사내이사들에게 찬성을 당부했다.'; }
+  if (id === 'force') { c2.force = true; applyEffects(s, { reputation: -6, legal: 8 }); text = '오너 지분을 앞세워 이사회를 압박했다.'; }
+  if (id === 'delay') { s.deferred = { id: ev.id, at: s.month + 1 }; applyEffects(s, { board: 2 }); text = '안건을 다음 달 이사회로 넘겼다.'; }
+  return { c: c2, text, deltas: diff(b, snap(s)) };
 }
