@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221u';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221u';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221u';
+import * as E from './engine.js?v=20261221v';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221v';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221v';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -118,7 +118,7 @@ function renderInaug() {
     ['장소', `${S.company} 본사 대회의실`],
     ['출석', '이사 9명 중 9명 출석'],
     ['안건', '제1호 의안 — 대표이사 선임의 건'],
-    ['의장', `"${S.name} ${S.origin === 'owner' ? '사내이사' : S.origin === 'hired' ? '후보' : '부사장'}을(를) 대표이사로 선임하고자 합니다. ${ORIGINS[S.origin].name}이며, ${ind.name} 사업의 다음 3년을 맡기려 합니다."`],
+    ['의장', `"${S.name} ${S.origin === 'owner' ? '사내이사를' : S.origin === 'hired' ? '후보를' : '부사장을'} 대표이사로 선임하고자 합니다. ${ORIGINS[S.origin].name}이며, ${ind.name} 사업의 다음 3년을 맡기려 합니다."`],
     ['표결', `찬성 ${yes} · 반대 ${9 - yes}`],
     ['결과', '원안대로 가결'],
     ['임기', `${S.year}.${String(S.mon).padStart(2, '0')} ~ ${end} (3년)`],
