@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221p';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221p';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221p';
+import * as E from './engine.js?v=20261221q';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221q';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221q';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -161,13 +161,16 @@ function dashHTML() {
   const mind = [['주주 신뢰', 'shareholder'], ['이사회', 'board'], ['직원 사기', 'morale'], ['평판', 'reputation']];
   const running = !!clock.timer;
   return `
+  <div class="topbar">
   <div class="toolbar">
     <div class="speed">
       <button class="ctl" id="pp" aria-label="${running ? '일시정지' : '재생'}">${running ? '❚❚' : '▶'}</button>
       <button class="ctl ${clock.speed === 1 ? 'on' : ''}" data-sp="1">1배속</button>
       <button class="ctl ${clock.speed === 2 ? 'on' : ''}" data-sp="2">2배속</button>
     </div>
-    <div class="row"><button class="ctl" id="hr">인사</button><button class="ctl" id="rank">순위</button>${S.term >= 2 ? '<button class="ctl" id="retire">은퇴</button>' : ''}</div>
+    <div class="row"><button class="ctl" id="hr">인사</button><button class="ctl" id="rank">순위</button>${S.term >= 2 ? '<button class="ctl" id="retire">은퇴</button>' : ''}<button class="ctl help" id="help" aria-label="도움말">?</button></div>
+  </div>
+  <div id="nextbar" class="nextbar"></div>
   </div>
   <div class="card ticker">
     <div class="between"><span class="name">${esc(S.company)}</span><span class="pill">${S.term}기 · ${S.year}.${String(S.mon).padStart(2, '0')}</span></div>
@@ -179,6 +182,7 @@ function dashHTML() {
     ${spark(S.caps)}
     <div class="month"><i id="mbar" style="width:${Math.min(100, clock.t / MONTH_MS[clock.speed] * 100)}%"></i></div>
   </div>
+  ${schedHTML()}
   <div class="card stats">
     <div class="stat"><div class="label">현금</div><div class="v">${money(S.fin.cash)}</div></div>
     <div class="stat"><div class="label">연 매출</div><div class="v">${money(E.annualRevenue(S))}</div></div>
@@ -189,7 +193,7 @@ function dashHTML() {
   </div>
   ${econHTML()}
   <div class="card mind">${mind.map(([k, key], i) => { const [t, c] = level(S.g[key]); return `<div class="g${i}"><div class="label between"><span>${k === '이사회' ? '이사회 분위기' : k}</span><span class="lv ${c}">${t}</span></div>${gauge(S.g[key])}</div>`; }).join('')}
-    <div class="boardrow"><div class="label">이사회 9석 <span class="muted">우호 ${E.boardCount(S).F} · 중립 ${E.boardCount(S).N} · 비우호 ${E.boardCount(S).H}</span></div>${seatsHTML(S.board)}</div></div>${schedHTML()}`;
+    <div class="boardrow"><div class="label">이사회 9석 <span class="muted">우호 ${E.boardCount(S).F} · 중립 ${E.boardCount(S).N} · 비우호 ${E.boardCount(S).H}</span></div>${seatsHTML(S.board)}</div></div>`;
 }
 const FIT = { good: ['유리', 'up'], bad: ['불리', 'down'], flat: ['', ''] };
 function econHTML() {
@@ -248,13 +252,35 @@ function showPolicies() {
   document.getElementById('back').onclick = resume;
   document.querySelectorAll('#stage [data-p]').forEach((b) => b.onclick = () => renderAgenda(E.policyEvent(S, b.dataset.p), true));
 }
+const HELP = [
+  ['🎯 목표', '상장 대기업 대표이사로 3년 임기를 보내고, 3년마다 열리는 연임 주총에서 과반 찬성을 받아 연임하세요. 주가가 핵심입니다. 임기 중 주가를 10~15% 이상 올려 두면 안정권이고, 연임할수록 주주 눈높이가 올라갑니다. 70세가 되면 은퇴합니다.'],
+  ['⏱️ 한 달 흐름', '한 달 막대가 차는 동안 결재 안건이 무작위로 뜹니다. 막대가 다 차도 저절로 넘어가지 않습니다. 이번 달 일정 2칸을 다 쓰거나 위쪽 \'다음 달 ▶\'을 눌러야 다음 달로 갑니다. ❚❚로 멈추고, 1·2배속을 고를 수 있습니다.'],
+  ['📋 결재와 이사회', '안건마다 선택지를 고릅니다. \'이사회 결의\' 표시가 있으면 이사 9명이 표결합니다. 부결되면 협상 카드(설득·조건부 승인·대주주 지원·다음 달 재상정)를 쓸 수 있습니다. 비서실장 추천은 참고만 하세요. 성향마다 함정이 있습니다.'],
+  ['🗓️ 이번 달 일정', '매달 2칸입니다. 현장 방문, 애널리스트 간담회, 이사 면담, 정부부처 미팅 같은 일상 업무입니다. 같은 일정을 반복하면 효과가 줄어듭니다.'],
+  ['🏛️ 경영활동', '부채 상환, 신사업, M&A, 구조조정 같은 대표이사의 큰 정책입니다. 1년에 4번, 같은 정책은 1년에 한 번입니다. 시행 전에 예상 자금 흐름(현금·부채비율)을 보여줍니다.'],
+  ['🌐 경제 상황과 경영 기조', '업황, 국가 경제, 환율, 소비심리는 6~18개월 국면으로 움직입니다. 우리 업종에 유리한지 불리한지 표시됩니다. 경영 기조(매우 보수~매우 공격)를 국면에 맞추면 유리합니다. 바꾸면 3개월은 다시 못 바꿉니다.'],
+  ['📈 주가와 증시', '주가는 실적, 주주 신뢰, 평판, 그리고 시장 전체 분위기를 탑니다. 1년에 한 번꼴로 증시 급락이, 1년 반에 한 번꼴로 활황장이 옵니다. 분기마다 실적이 시장 기대를 넘으면 어닝 서프라이즈로 주가가 뜁니다.'],
+  ['💳 돈과 신용등급', '현금이 모자라면 은행·회사채·CP로 빌립니다. 신용등급이 낮을수록 이자가 비싸집니다. 부채 과다, 이자도 못 버는 적자, 현금 고갈이 이어지면 재무 위기 단계가 쌓이고, 끝까지 가면 워크아웃(부도)입니다.'],
+  ['🧾 회계와 감사', '회계 꼼수를 쓰면 당장 숫자는 좋아지지만, 숨은 회계 리스크가 쌓입니다. 12월 외부감사에서 걸리면 재무제표가 수정되고 감사의견이 나빠집니다.'],
+  ['⚖️ 사법 리스크', '꼼수, 덮기, 이해충돌, 그리고 큰 사고(산재·해킹 등)는 경찰 수사, 국회 청문회, 구속영장 심사로 이어질 수 있습니다. 구속되면 \'수감된 CEO\' 엔딩입니다. 준법경영 강화로 리스크를 줄일 수 있습니다.'],
+];
+function showHelp(after) {
+  pause();
+  try { localStorage.setItem('ceo3-help-seen', '1'); } catch (_) {}
+  stage(`<div class="card fade helpcard"><div class="between"><h2 style="margin:0">게임 방법</h2><span class="muted">궁금한 항목을 눌러 보세요</span></div>
+    ${HELP.map(([t, d], i) => `<details ${i === 0 ? 'open' : ''}><summary>${t}</summary><p>${esc(d)}</p></details>`).join('')}
+    <button class="btn" id="hclose" style="margin-top:12px">${after ? '경영 시작 ▶' : '닫기'}</button></div>`);
+  document.getElementById('hclose').onclick = after || resume;
+}
 function showBriefing() {
   pause();
   const b = E.briefing(S), T = advisorType();
   stage(`<div class="card agenda fade brief"><div class="head"><div class="no">취임 첫날 보고</div><h2>${esc(S.company)} 현황 브리핑</h2></div>
     <ul class="blines">${b.lines.map((l) => `<li><span class="ic">${l.icon}</span><span>${esc(l.text)}</span></li>`).join('')}</ul>
     ${T ? adviceBox(b.warn) : ''}${cont('경영 시작 ▶')}</div>`);
-  document.getElementById('cont').onclick = () => { clock.busy = false; stage(''); clock.userPaused = false; startClock(); };
+  const go = () => { clock.busy = false; stage(''); clock.userPaused = false; startClock(); };
+  let seen = false; try { seen = !!localStorage.getItem('ceo3-help-seen'); } catch (_) {}
+  document.getElementById('cont').onclick = seen ? go : () => showHelp(go); // 처음이면 게임 방법을 한 번 보여준다
 }
 function showFlash(n) {
   const tag = { good: ['📈 호재', 'good'], bad: ['⚠️ 악재', 'bad'], legal: ['⚖️ 사법 리스크', 'legalf'], milestone: ['🏆 경영 성과', 'mile'] }[n.tone];
@@ -334,6 +360,7 @@ function bindDash() {
     refreshDash(); save();
   });
   document.getElementById('rank').onclick = showRanks;
+  document.getElementById('help').onclick = () => showHelp();
   document.getElementById('hr').onclick = showHR;
   const r = document.getElementById('retire');
   if (r) r.onclick = () => {
@@ -346,7 +373,6 @@ function bindDash() {
 }
 function renderPlay() {
   app.innerHTML = `<div id="dash">${dashHTML()}</div><div id="feed" class="card feed"></div>
-    <div id="nextbar" class="nextbar"></div>
     <div id="sheet" class="sheet" hidden><div class="backdrop"></div><div class="panel" id="stage" role="dialog" aria-modal="true"></div></div>`;
   bindDash(); refreshNext();
 }
@@ -445,8 +471,11 @@ function quietLine() {
 }
 function nextHTML() {
   const left = S.slots ?? E.SLOTS;
-  const msg = clock.waiting ? (left ? `이번 달 마무리 · 일정 ${left}칸 남음` : '이번 달 마무리') : `${S.mon}월 진행 중 · 일정 ${left}칸 남음`;
-  return `<span class="muted">${msg}</span><button class="btn sm${clock.waiting ? ' pulse' : ''}" id="nextm">다음 달 ▶</button>`;
+  const chg = S.cap / S.termStartCap - 1, f = E.voteForecast(S);
+  const msg = clock.waiting ? '이번 달 마무리' : `${S.year}.${String(S.mon).padStart(2, '0')} 진행 중`;
+  return `<div class="nbinfo"><span class="nbmsg">${msg} · 일정 <span class="dots">${'<i class="on"></i>'.repeat(left)}${'<i></i>'.repeat(Math.max(0, E.SLOTS - left))}</span></span>
+    <span class="nbstats"><span class="seg ${chg >= 0 ? 'up' : 'down'}">주가 ${chg >= 0 ? '+' : ''}${(chg * 100).toFixed(0)}%</span> · <span class="seg">현금 ${E.fmt(S.fin.cash)}</span> · <span class="seg">부채 ${E.debtRatio(S).toFixed(0)}%</span> · <span class="seg">연임 ${Math.round(f.p * 100)}%</span></span></div>
+    <button class="btn sm${clock.waiting ? ' pulse' : ''}" id="nextm">다음 달 ▶</button>`;
 }
 function refreshNext() {
   const n = document.getElementById('nextbar'); if (!n) return;
