@@ -46,6 +46,8 @@ function play(seed, origin, industry, policy) {
       if (p.type === 'return') E.shareholderReturn(s, smart ? E.routinePick(s, 'return') : ['div', 'divUp', 'buyback', 'none'][Math.floor(E.rand(s) * 4)]);
       if (p.type === 'yearEnd' && p.restated) restate++;
       if (p.type === 'flash') {}
+      if (p.type === 'followup') E.followupChoose(s, p, smart ? (p.mode === 'fail' ? 'cut' : 'fix') : E.followupOptions(s, p)[Math.floor(E.rand(s) * E.followupOptions(s, p).length)].k);
+      if (p.type === 'contest') E.contestChoose(s, p.stage, smart ? 0 : Math.floor(E.rand(s) * E.contestCard(s, p.stage).choices.length));
       if (p.type === 'legal') { const r = E.legalChoose(s, p.stage, smart ? ({ allegation: 0, raid: 0, hearing: 0, warrant: 1 }[p.stage] ?? 0) : Math.floor(E.rand(s) * (E.legalCard(s, p.stage).choices.length))); }
       if (p.type === 'ouster') { const v = E.ousterVote(s); if (v.pass) E.endGame(s, 'fired'); }
       if (p.type === 'vote') { const v = E.vote(s); if (first === null) { first = v.pass; globalThis.PC = (globalThis.PC || []); globalThis.PC.push([v.priceChg, s.g.shareholder, s.g.reputation, s.g.board]); } E.resolveVote(s, v); }
@@ -54,14 +56,14 @@ function play(seed, origin, industry, policy) {
   return { first, how: s.ended?.how, best: s.bestRank, years: s.month / 12, restate };
 }
 const rows = {};
-const add = (key, r) => { const o = rows[key] ||= { n: 0, pass: 0, bank: 0, fired: 0, yrs: 0, best: [] }; o.n++; o.pass += !!r.first; o.bank += r.how === 'bankrupt'; o.jail = (o.jail || 0) + (r.how === 'jailed'); o.fired += r.how === 'fired'; o.yrs += r.years; o.best.push(r.best); };
+const add = (key, r) => { const o = rows[key] ||= { n: 0, pass: 0, bank: 0, fired: 0, yrs: 0, best: [] }; o.n++; o.pass += !!r.first; o.bank += r.how === 'bankrupt'; o.oust = (o.oust || 0) + (r.how === 'ousted'); o.jail = (o.jail || 0) + (r.how === 'jailed'); o.fired += r.how === 'fired'; o.yrs += r.years; o.best.push(r.best); };
 for (const policy of (process.env.POL || 'random,finance,principle,field').split(',')) for (let i = 0; i < N; i++) {
   const ind = INDS[i % 5], origin = ['owner', 'hired', 'insider'][i % 3];
   const r = play(`F-${policy}-${i}`, origin, ind, policy);
   add('정책:' + policy, r); add('업종:' + ind, r); add('출신:' + origin, r);
 }
 const t = {};
-for (const [k, o] of Object.entries(rows)) { o.best.sort((a, b) => a - b); t[k] = { '1기 연임%': (o.pass / o.n * 100).toFixed(0), '부도%': (o.bank / o.n * 100).toFixed(1), '해임%': (o.fired / o.n * 100).toFixed(1), '수감%': ((o.jail || 0) / o.n * 100).toFixed(1), '평균 재임(년)': (o.yrs / o.n).toFixed(1), '최고순위 중앙': o.best[o.n >> 1] }; }
+for (const [k, o] of Object.entries(rows)) { o.best.sort((a, b) => a - b); t[k] = { '1기 연임%': (o.pass / o.n * 100).toFixed(0), '부도%': (o.bank / o.n * 100).toFixed(1), '해임%': (o.fired / o.n * 100).toFixed(1), '수감%': ((o.jail || 0) / o.n * 100).toFixed(1), '분쟁해임%': ((o.oust || 0) / o.n * 100).toFixed(1), '평균 재임(년)': (o.yrs / o.n).toFixed(1), '최고순위 중앙': o.best[o.n >> 1] }; }
 console.table(t);
 
 const pcs = (globalThis.PC || []).map((x) => x[0]).sort((a, b) => a - b);

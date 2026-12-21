@@ -2,14 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221t';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221t';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221t';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221u';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221u';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221u';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, RALLIES, MILESTONES, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221t';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221t';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221t';
+import { CRASHES, RALLIES, MILESTONES, CONTESTS, CONTEST_FIGHT, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221u';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221u';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221u';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -192,8 +192,9 @@ export function stepMonth(s) {
   s.later = s.later.filter((x) => x.at > s.month);
   for (const d of due) {
     const ok = d.chance == null || rand(s) < d.chance;
-    if (ok) { const b = snap(s); applyEffects(s, d.effects); s.pending.push({ type: 'outcome', from: d.from, after: d.after, text: d.text, deltas: diff(b, snap(s)) }); addLog(s, d.text, true); }
-    else if (d.fail) { s.pending.push({ type: 'outcome', from: d.from, after: d.after, text: d.fail, deltas: [], fail: true }); addLog(s, d.fail); }
+    if (ok && effectScore(d.effects) < -0.6) { s.pending.push({ type: 'followup', mode: 'bad', from: d.from, after: d.after, text: d.text, effects: d.effects }); addLog(s, d.text, true); }
+    else if (ok) { const b = snap(s); applyEffects(s, d.effects); s.pending.push({ type: 'outcome', from: d.from, after: d.after, text: d.text, deltas: diff(b, snap(s)) }); addLog(s, d.text, true); }
+    else if (d.fail) { s.pending.push({ type: 'followup', mode: 'fail', from: d.from, after: d.after, text: d.fail, effects: d.effects }); addLog(s, d.fail); }
   }
 
   updateCap(s);
@@ -211,6 +212,7 @@ export function stepMonth(s) {
   stepMilestones(s);
   stepFlash(s);
   stepLegal(s);
+  stepContest(s);
 
   // 재무 위기 → 워크아웃(부도) 경로
   if (stepDistress(s)) return;
@@ -491,6 +493,7 @@ export function returnOptions(s) {
   });
 }
 export function shareholderReturn(s, kind) {
+  s.noneStreak = kind === 'none' ? (s.noneStreak || 0) + 1 : 0;
   const P = prof(s); P.returns++; if (kind === 'divUp' || kind === 'buyback') P.holder += 1; else if (kind === 'none') P.holder -= 1;
   const ttm = Math.max(0, s.nets.reduce((a, b) => a + b, 0) * 12 / Math.max(1, s.nets.length)); // 연 환산 순이익
   const x = ttm * (RETURN_RATE[kind] || 0) / 4;
@@ -542,6 +545,7 @@ export function endGame(s, how) {
 function titleOf(s, how) {
   if (how === 'bankrupt') return '부도를 낸 CEO';
   if (how === 'jailed') return '수감된 CEO';
+  if (how === 'ousted') return '경영권을 빼앗긴 CEO';
   if (how === 'fired') return '이사회에서 해임된 CEO';
   const bad = s.flags.badOpinion;
   if (how === 'voted') return bad ? '분식의 끝은 주총장' : (s.term === 1 ? '단임으로 끝난 CEO' : `${s.term}기에서 멈춘 CEO`);
@@ -563,7 +567,7 @@ function storyOf(s, how) {
   const first = `${ind(s).name} 기업에 ${o.name} 대표로 취임했다.`;
   const notable = s.log.filter((x) => x.notable).slice(1);
   const pickN = notable.length <= 4 ? notable : [notable[0], notable[Math.floor(notable.length / 3)], notable[Math.floor(notable.length * 2 / 3)], notable[notable.length - 1]];
-  const end = { bankrupt: '결국 회사는 부도를 맞았다.', jailed: '그는 대표이사 자리에서 구속돼 수감됐다.', voted: '주주들은 그를 다시 선택하지 않았다.', fired: '이사회는 그를 대표이사 자리에서 끌어내렸다.', retire: '그는 스스로 물러났다.', age: `${s.age}세, 은퇴했다.` }[how];
+  const end = { bankrupt: '결국 회사는 부도를 맞았다.', jailed: '그는 대표이사 자리에서 구속돼 수감됐다.', ousted: '임시주총 표대결에서 져 대표이사 자리에서 물러났다.', voted: '주주들은 그를 다시 선택하지 않았다.', fired: '이사회는 그를 대표이사 자리에서 끌어내렸다.', retire: '그는 스스로 물러났다.', age: `${s.age}세, 은퇴했다.` }[how];
   return [first, ...pickN.map((x) => x.text), end];
 }
 
@@ -1364,4 +1368,120 @@ export function negotiate(s, ev, c, id) {
   if (id === 'force') { c2.force = true; applyEffects(s, { reputation: -6, legal: 8 }); text = '오너 지분을 앞세워 이사회를 압박했다.'; }
   if (id === 'delay') { s.deferred = { id: ev.id, at: s.month + 1 }; applyEffects(s, { board: 2 }); text = '안건을 다음 달 이사회로 넘겼다.'; }
   return { c: c2, text, deltas: diff(b, snap(s)) };
+}
+
+// ---------- 후속 사건 대처 ----------
+// 효과가 전체적으로 얼마나 좋은지/나쁜지 대략 점수 (+면 좋음)
+function effectScore(e = {}) {
+  const m = e.margin ? e.margin.pp * Math.min(36, e.margin.months) / 12 : 0;
+  return (e.share || 0) + (e.sentiment || 0) * 0.5 + (e.reputation || 0) * 0.15 + (e.morale || 0) * 0.08 + (e.shareholder || 0) * 0.15
+    + (e.board || 0) * 0.08 + (e.cash || 0) * 1.2 + m * 1.5 - (e.risk || 0) * 0.04 - (e.legal || 0) * 0.05;
+}
+function scaleBad(e, f) {
+  const o = {};
+  for (const [k, v] of Object.entries(e || {})) {
+    if (k === 'margin') o.margin = v.pp < 0 ? { ...v, pp: v.pp * f } : v;
+    else if (typeof v === 'number') o[k] = (v < 0 && !['risk', 'legal'].includes(k)) || (v > 0 && ['risk', 'legal'].includes(k)) ? v * f : v;
+    else o[k] = v;
+  }
+  return o;
+}
+export function followupOptions(s, p) {
+  if (p.mode === 'fail') return [
+    { k: 'cut', label: '빠르게 정리한다', desc: '손실을 털고 다음으로 넘어갑니다. 시장은 결단을 좋게 봅니다.' },
+    { k: 'retry', label: '한 번 더 밀어붙인다', desc: '추가로 돈을 넣어 다시 도전합니다. 성공하면 원래 기대한 효과의 일부를 얻습니다.' },
+    { k: 'leave', label: '그대로 둔다', desc: '비용은 없지만 흐지부지됩니다.' },
+  ];
+  return [
+    { k: 'fix', label: '돈을 들여 수습한다', desc: '비용을 써서 피해를 절반으로 줄입니다.' },
+    { k: 'face', label: '공개 사과하고 정면 돌파한다', desc: '피해를 조금 줄이고 평판을 지킵니다.' },
+    { k: 'blame', label: '책임자를 문책한다', desc: '피해를 조금 줄이고 이사회는 반기지만, 직원 사기가 떨어집니다.' },
+    { k: 'ride', label: '버틴다', desc: '추가 비용 없이 피해를 그대로 받습니다.' },
+  ];
+}
+export function followupChoose(s, p, k) {
+  const b = snap(s);
+  let text = '';
+  if (p.mode === 'fail') {
+    if (k === 'cut') { applyEffects(s, { cash: -0.15, sentiment: 1.5 }); text = '미련 없이 정리했다. 시장은 빠른 결단을 반겼다.'; }
+    if (k === 'retry') {
+      applyEffects(s, { cash: -0.5 });
+      if (rand(s) < 0.4) { const half = {}; for (const [kk, v] of Object.entries(p.effects || {})) half[kk] = kk === 'margin' ? { ...v, pp: v.pp * 0.6 } : typeof v === 'number' ? v * 0.6 : v; applyEffects(s, half); text = '두 번째 도전이 통했다. 늦었지만 성과가 나기 시작했다.'; }
+      else { applyEffects(s, { sentiment: -2 }); text = '다시 밀어붙였지만 결과는 같았다. 돈만 더 들었다.'; }
+    }
+    if (k === 'leave') { text = '프로젝트는 조용히 잊혔다.'; }
+  } else {
+    if (k === 'fix') { applyEffects(s, { cash: -0.3, ...scaleBad(p.effects, 0.5) }); text = '비용을 들여 급한 불을 껐다. 피해는 절반으로 줄었다.'; }
+    if (k === 'face') { applyEffects(s, scaleBad(p.effects, 0.75)); applyEffects(s, { reputation: 4 }); text = '고개 숙여 사과했다. "책임질 줄 아는 회사"라는 반응도 나왔다.'; }
+    if (k === 'blame') { applyEffects(s, scaleBad(p.effects, 0.8)); applyEffects(s, { morale: -5, board: 3 }); text = '담당 임원을 물러나게 했다. 이사회는 단호한 대응을 반겼다.'; }
+    if (k === 'ride') { applyEffects(s, p.effects); text = '그냥 버텼다.'; }
+  }
+  addLog(s, `[후속 대응] ${text}`);
+  return { text, deltas: diff(b, snap(s)) };
+}
+
+// ---------- 경영권 분쟁 ----------
+// 공시 → (2달 뒤) 의결권 확보전 → (2달 뒤) 임시주총 표대결. 지면 해임 엔딩
+function stepContest(s) {
+  if (s.ended) return;
+  if (!s.contest) {
+    const pc = s.cap / s.termStartCap - 1, pbr = s.cap / Math.max(0.1, s.fin.equity);
+    let kind = null;
+    if (s.origin === 'owner' && !s.flags.familyFeud && s.month >= 12 && rand(s) < 0.012) { kind = 'family'; s.flags.familyFeud = true; }
+    else if (((s.noneStreak || 0) >= 3 || s.g.shareholder < 25) && rand(s) < 0.08) kind = 'minority';
+    else if (s.month - (s.lastContest ?? -99) >= 18 && rand(s) < 0.007 + (pc < -0.2 ? 0.012 : 0) + (pbr < 0.9 ? 0.01 : 0) - (s.origin === 'owner' ? 0.003 : 0)) kind = 'hostile';
+    if (!kind) return;
+    s.contest = { kind, stage: 'notice', our: 0, their: CONTESTS[kind].their, next: s.month };
+    s.lastContest = s.month;
+  }
+  const c = s.contest;
+  if (s.month >= c.next && !s.pending.some((x) => x.type === 'contest')) s.pending.push({ type: 'contest', stage: c.stage });
+}
+// 우리 편 의결권 (예상치): 우호 지분 + 대주주 + 남은 주주 중 우리 편 비율
+export function contestTally(s) {
+  const c = s.contest; if (!c) return null;
+  const o = ORIGINS[s.origin];
+  const base = (o.friendlyStake || 0) + (s.origin === 'owner' ? 0 : 30 * clamp((s.g.board - 20) / 40, 0, 1));
+  const their0 = c.their;
+  const float = Math.max(0, 100 - base - their0);
+  const pc = s.cap / s.termStartCap - 1;
+  const lean = clamp(0.4 + (s.g.shareholder - 50) / 100 * 0.6 + clamp(pc, -0.5, 0.5) * 0.5 + (s.g.reputation - 50) / 200, 0.15, 0.85);
+  const our = clamp(base + float * lean + c.our, 0, 100);
+  return { our, their: 100 - our };
+}
+export function contestCard(s, stage) {
+  const c = s.contest, K = CONTESTS[c.kind];
+  if (stage === 'notice') return { title: `${K.icon} ${K.title}`, text: K.notice, choices: K.open };
+  if (stage === 'fight') return { title: `${K.icon} 의결권 확보전`, text: '임시주총까지 두 달. 표를 모아야 합니다. 지금 예상 의결권은 아래와 같습니다.', choices: CONTEST_FIGHT };
+  return { title: `${K.icon} 임시주주총회 표대결`, text: '운명의 날입니다. 주주들이 표를 던집니다.', choices: [{ label: '표결 결과를 본다' }] };
+}
+export function contestChoose(s, stage, idx) {
+  const c = s.contest; if (!c) return null;
+  const b = snap(s);
+  let text = '', ended = null, won = null;
+  if (stage === 'vote') {
+    const t = contestTally(s);
+    const our = clamp(t.our + gauss(s) * 4, 0, 100);
+    won = our > 50;
+    if (won) {
+      applyEffects(s, { reputation: 8, sentiment: 5, board: 6, shareholder: 4 });
+      text = `우리 편 ${our.toFixed(1)}% 대 상대 ${(100 - our).toFixed(1)}%. 경영권을 지켜냈다! "위기에 강한 CEO"라는 평가가 나왔다.`;
+      prof(s).defended = (prof(s).defended || 0) + 1;
+      s.contest = null;
+    } else {
+      text = `우리 편 ${our.toFixed(1)}% 대 상대 ${(100 - our).toFixed(1)}%. 해임안이 통과됐다.`;
+      s.contest = null; endGame(s, 'ousted'); ended = 'ousted';
+    }
+    addLog(s, `[경영권 분쟁] ${text}`, true);
+    return { text, deltas: diff(b, snap(s)), ended, won, tally: { our, their: 100 - our } };
+  }
+  const ch = (stage === 'notice' ? CONTESTS[c.kind].open : CONTEST_FIGHT)[idx];
+  applyEffects(s, ch.effects || {});
+  c.our += ch.our || 0; c.their += ch.their || 0;
+  if (ch.ourByRep) c.our += clamp((s.g.reputation - 40) / 6, 0, 8);
+  text = ch.result;
+  if (ch.end) { s.contest = null; text += ' 분쟁은 여기서 끝났다.'; }
+  else { c.stage = stage === 'notice' ? 'fight' : 'vote'; c.next = s.month + 2; }
+  addLog(s, `[경영권 분쟁] ${text}`, true);
+  return { text, deltas: diff(b, snap(s)), ended, next: s.contest ? s.contest.stage : null, tally: s.contest ? contestTally(s) : null };
 }

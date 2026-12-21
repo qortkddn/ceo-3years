@@ -72,14 +72,16 @@ test('차입하면 부채비율이 오르고 현금이 늘어난다', () => {
 });
 
 test('부풀린 이익은 감사에서 적발되면 자본에서 되돌려진다', () => {
-  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'AUDT-0001' });
-  E.applyEffects(s, { inflate: 1, risk: 100 });
-  assert.ok(s.fin.inflated > 0);
-  while (s.mon !== 12) E.stepMonth(s);
-  const ye = s.pending.find((p) => p.type === 'yearEnd');
-  assert.ok(ye.restated > 0, '적발돼야 함');
-  assert.equal(s.fin.inflated, 0);
-  assert.ok(ye.fsBefore.bs.equity > ye.fs.bs.equity);
+  let caught = 0;
+  for (let i = 0; i < 10; i++) {
+    const s = E.newGame({ name: 'x', origin: 'hired', seed: 'AUDT-' + i });
+    E.applyEffects(s, { inflate: 1, risk: 100 });
+    assert.ok(s.fin.inflated > 0);
+    while (s.mon !== 12) { E.stepMonth(s); if (s.mon !== 12) s.pending = []; }
+    const ye = s.pending.find((p) => p.type === 'yearEnd');
+    if (ye.restated > 0) { caught++; assert.equal(s.fin.inflated, 0); assert.ok(ye.fsBefore.bs.equity > ye.fs.bs.equity); }
+  }
+  assert.ok(caught >= 5, `적발 ${caught}/10`);
 });
 
 test('70세가 되면 은퇴 엔딩', () => {
@@ -332,7 +334,7 @@ test('재무 위기가 이어지면 워크아웃(부도)으로 끝난다', () =>
 test('화면 코드에서 호출하는 함수가 모두 정의돼 있다', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
-  for (const fn of ['showHelp', 'showFlash', 'showPolicies', 'showLegal', 'showCrash', 'renderAgenda', 'quietLine', 'advance', 'planMonth', 'frame', 'refreshNext', 'showSchedule', 'showStance', 'econHTML']) assert.ok(src.includes(`function ${fn}(`), fn);
+  for (const fn of ['showFollowup', 'showContest', 'showHelp', 'showFlash', 'showPolicies', 'showLegal', 'showCrash', 'renderAgenda', 'quietLine', 'advance', 'planMonth', 'frame', 'refreshNext', 'showSchedule', 'showStance', 'econHTML']) assert.ok(src.includes(`function ${fn}(`), fn);
 });
 
 test('증시 급락은 1년에 한 번꼴로 오고, 실적과 상관없이 주가를 끌어내린다', () => {
@@ -446,4 +448,26 @@ test('이사회 협상 카드: 설득·조건 수용은 재표결을 돕고, 다
   E.stepMonth(s); s.pending = [];
   const back = E.drawEvent(s);
   assert.ok(back && back.id === 'P-mna' && back.deferred);
+});
+
+test('후속 사건: 나쁜 결과는 대응을 고를 수 있고, 수습하면 피해가 줄어든다', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'FU' });
+  const p = { type: 'followup', mode: 'bad', text: 't', effects: { share: -2, reputation: -10 } };
+  assert.equal(E.followupOptions(s, p).length, 4);
+  const a = JSON.parse(JSON.stringify(s)), b = JSON.parse(JSON.stringify(s));
+  E.followupChoose(a, p, 'fix'); E.followupChoose(b, p, 'ride');
+  assert.ok(a.share > b.share && a.g.reputation > b.g.reputation);
+});
+
+test('경영권 분쟁: 공시 → 확보전 → 표대결, 지면 해임 엔딩', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'CT' });
+  s.contest = { kind: 'hostile', stage: 'notice', our: 0, their: 24, next: 0 };
+  E.contestChoose(s, 'notice', 0); assert.equal(s.contest.stage, 'fight');
+  E.contestChoose(s, 'fight', 0); assert.equal(s.contest.stage, 'vote');
+  s.contest.our = -60; // 일부러 지게
+  const r = E.contestChoose(s, 'vote', 0);
+  assert.equal(r.won, false); assert.equal(s.ended.how, 'ousted');
+  const g = E.newGame({ name: 'x', origin: 'hired', seed: 'CT2' });
+  g.contest = { kind: 'hostile', stage: 'notice', our: 0, their: 24, next: 0 };
+  E.contestChoose(g, 'notice', 2); assert.equal(g.contest, null, '그린메일은 바로 끝');
 });

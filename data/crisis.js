@@ -137,3 +137,40 @@ export const MILESTONES = [
   { id: 'double', title: '시가총액 2배 달성', text: '취임 때보다 회사 가치가 두 배가 됐다.' },
   { id: 'record', title: '사상 최대 실적', text: '연간 영업이익이 회사 역사상 최고를 기록했다.' },
 ];
+
+// ---------- 경영권 분쟁 (공시 → 의결권 확보전 → 임시주총 표대결) ----------
+// our/their: 의결권 지분 %p 변화, end: 분쟁을 그 자리에서 끝냄
+export const CONTESTS = {
+  hostile: {
+    title: '적대적 M&A', icon: '🦈', their: 24,
+    notice: '사모펀드가 우리 지분을 몰래 사 모아 20%를 넘겼다고 공시했습니다. 경영권을 가져가겠다고 선언했습니다.',
+    open: [
+      { label: '백기사(우호 기업)에게 지분 매입을 요청한다', our: 9, effects: { board: -2 }, result: '오랜 거래처가 백기사로 나서 지분을 사들였다.' },
+      { label: '주가를 끌어올려 인수 비용을 높인다 (자사주 매입)', their: -4, effects: { buyback: 1.2, sentiment: 3 }, result: '주가가 오르자 상대의 추가 매집이 버거워졌다.' },
+      { label: '지분을 웃돈 주고 되사 준다 (그린메일)', end: 'paid', effects: { cash: -1.5, reputation: -10, shareholder: -10 }, result: '돈으로 상대를 돌려보냈다. "회삿돈으로 경영권을 샀다"는 비판이 쏟아졌다.' },
+    ],
+  },
+  minority: {
+    title: '소액주주 연대', icon: '✊', their: 14,
+    notice: '배당도 소각도 없이 주가만 빠지자 소액주주들이 지분을 모아 대표이사 해임안을 임시주총에 올리겠다고 합니다.',
+    open: [
+      { label: '배당 확대와 자사주 소각을 약속한다', our: 8, effects: { buyback: 0.8, shareholder: 10, sentiment: 3 }, result: '주주환원 약속에 연대의 기세가 한풀 꺾였다.' },
+      { label: '연대 대표를 직접 만난다', our: 4, effects: { shareholder: 4 }, result: '대화 창구가 열렸다. 다만 요구는 여전하다.' },
+      { label: '무시한다', their: 6, effects: { shareholder: -6 }, result: '연대 지분이 빠르게 불어나고 있다.' },
+    ],
+  },
+  family: {
+    title: '형제의 난', icon: '⚔️', their: 18,
+    notice: '동생이 우호 주주들을 모아 "형은 경영에서 물러나라"며 임시주총 소집을 청구했습니다.',
+    open: [
+      { label: '계열사 하나를 넘기고 화해한다', end: 'deal', effects: { cash: -0.4, board: -6 }, result: '피를 나눈 사이의 싸움은 계열사 하나로 일단락됐다.' },
+      { label: '어머니와 친척들의 지지를 모은다', our: 7, effects: { reputation: -2 }, result: '집안 어른들이 형 편에 섰다.' },
+      { label: '정면 대결을 선언한다', our: 2, their: 2, effects: { reputation: -5, sentiment: -2 }, result: '"재벌가 진흙탕 싸움" 기사가 쏟아졌다.' },
+    ],
+  },
+};
+export const CONTEST_FIGHT = [
+  { label: '기관투자자들을 찾아가 설득한다', our: 6, effects: { cash: -0.02 }, result: '연기금과 운용사들을 돌며 경영 계획을 설명했다.' },
+  { label: '의결권 위임장 대결에 돈을 쓴다', our: 5, effects: { cash: -0.08 }, result: '전문 대행사를 써서 소액주주 위임장을 모았다.' },
+  { label: '여론전에 나선다', ourByRep: true, effects: { reputation: 2 }, result: '언론 인터뷰로 "회사를 지키겠다"는 메시지를 냈다.' },
+];
