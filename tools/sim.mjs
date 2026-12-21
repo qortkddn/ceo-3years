@@ -46,7 +46,7 @@ function play(seed, origin, industry, policy) {
       if (p.type === 'funding') { const o = E.fundingOptions(s); if (o.length) E.fund(s, smart ? (E.routinePick(s, 'funding', o.map((x) => x.id)) || o[0].id) : o[Math.floor(E.rand(s) * o.length)].id); }
       if (p.type === 'return') E.shareholderReturn(s, smart ? E.routinePick(s, 'return') : ['div', 'divUp', 'buyback', 'none'][Math.floor(E.rand(s) * 4)]);
       if (p.type === 'yearEnd' && p.restated) restate++;
-      if (p.type === 'flash') {}
+      if (p.type === 'flash' || p.type === 'chapter') {}
       if (p.type === 'followup') E.followupChoose(s, p, smart ? (p.respond ? '0' : p.mode === 'fail' ? 'cut' : 'fix') : E.followupOptions(s, p)[Math.floor(E.rand(s) * E.followupOptions(s, p).length)].k);
       if (p.type === 'contest') E.contestChoose(s, p.stage, smart ? 0 : Math.floor(E.rand(s) * E.contestCard(s, p.stage).choices.length));
       if (p.type === 'legal' && p.stage === 'hearing') { for (let q = 0; q < 3 && s.case; q++) E.hearingAnswer(s, q, smart ? 'admit' : ['admit', 'deny', 'dunno', 'attack'][Math.floor(E.rand(s) * 4)]); continue; }

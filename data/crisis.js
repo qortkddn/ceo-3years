@@ -211,3 +211,13 @@ export const HEARING_A = [
   { k: 'dunno', label: '"기억나지 않습니다"', hint: '반복하면 동행명령·국정조사로 커집니다' },
   { k: 'attack', label: '역공한다', hint: '통하면 여론이 뒤집히고, 아니면 역풍' },
 ];
+// 회장(대주주)이 대표 해임을 시도 (영입·사원 출신, 회장 신임이 바닥일 때)
+CONTESTS.chair = {
+  title: '회장의 해임 시도', icon: '🏛️', their: 30,
+  notice: '회장이 이사회 소집을 요구했습니다. "대표를 교체하겠다"며 대주주 지분 30%를 앞세워 임시주총 표대결을 예고했습니다.',
+  open: [
+    { label: '회장을 찾아가 무릎을 꿇는다', end: 'deal', effects: { chair: 25, reputation: -6, shareholder: -3 }, result: '자존심을 접었다. 회장은 "이번만"이라며 물러섰다.' },
+    { label: '소액주주와 기관에 직접 호소한다', our: 8, effects: { shareholder: 4 }, result: '"대주주의 사유화를 막아 달라"는 호소가 기관들의 마음을 움직이기 시작했다.' },
+    { label: '회장의 부당 지시를 폭로한다', our: 5, their: -3, effects: { reputation: 4, legal: 4 }, result: '언론이 회장의 지시 내용을 보도했다. 판이 흔들렸다.' },
+  ],
+};
