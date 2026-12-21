@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221v';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221v';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221v';
+import * as E from './engine.js?v=20261221w';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221w';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221w';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -363,7 +363,8 @@ function forecastHTML() {
   const cls = pct >= 65 ? 'hi' : pct >= 40 ? 'mid' : 'lo';
   const prev = S._lastP ?? pct; S._lastP = pct;
   const arrow = pct > prev ? '<span class="up">▲</span>' : pct < prev ? '<span class="down">▼</span>' : '';
-  const why = [`주가 ${f.priceChg >= 0 ? '+' : ''}${(f.priceChg * 100).toFixed(0)}%`, `찬성 예상 ${f.yes.toFixed(0)}%`];
+  const why = [`시장 대비 ${f.relChg >= 0 ? '+' : ''}${(f.relChg * 100).toFixed(0)}%`, `찬성 예상 ${f.yes.toFixed(0)}%`];
+  if (f.drawdown >= 0.1) why.push(`고점 대비 -${(f.drawdown * 100).toFixed(0)}%`);
   if (f.harder) why.unshift(`${f.next}기 도전 · 주주 눈높이 상향`);
   if (f.audit) why.push('감사의견 감점');
   return `<div class="fc ${cls}"><div class="between"><span>연임 가능성 <span class="muted">· 주총까지 ${f.left}개월</span></span><b class="num">${pct}% ${arrow}</b></div>
@@ -487,6 +488,7 @@ function planMonth(carry) {
   n = Math.min(n, 2);
   clock.evAt = Array.from({ length: n }, () => 0.12 + E.rand(S) * 0.78).sort((a, b) => a - b);
   clock.t = 0; clock.waiting = false;
+  clock.ticks = [0.3, 0.55, 0.8]; // 달 중간에 주가가 출렁이는 시점
 }
 // 시간 흐름: 한 달 막대가 차는 동안 결재가 무작위로 뜬다. 막대가 다 차도 일정이 남아 있으면 기다린다.
 function frame() {
@@ -494,6 +496,12 @@ function frame() {
   const len = MONTH_MS[clock.speed];
   clock.t = Math.min(len, clock.t + FRAME);
   const bar = document.getElementById('mbar'); if (bar) bar.style.width = (clock.t / len * 100) + '%';
+  if (clock.ticks?.length && clock.t >= clock.ticks[0] * len) {
+    clock.ticks.shift();
+    const mv = E.tick(S); refreshDash();
+    const pr = document.querySelector('.price'); if (pr) { pr.classList.remove('tup', 'tdn'); void pr.offsetWidth; pr.classList.add(mv >= 0 ? 'tup' : 'tdn'); }
+    if (Math.abs(mv) >= 0.05) { const t = `${S.company} 주가 하루 만에 ${mv > 0 ? '+' : ''}${(mv * 100).toFixed(1)}%`; toast(t); feed(t); }
+  }
   if (clock.evAt.length && clock.t >= clock.evAt[0] * len) { clock.evAt.shift(); pause(); return showEvent(); }
   if (clock.t >= len && !clock.waiting) { clock.waiting = true; refreshNext(); }
 }

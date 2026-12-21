@@ -471,3 +471,15 @@ test('경영권 분쟁: 공시 → 확보전 → 표대결, 지면 해임 엔딩
   g.contest = { kind: 'hostile', stage: 'notice', our: 0, their: 24, next: 0 };
   E.contestChoose(g, 'notice', 2); assert.equal(g.contest, null, '그린메일은 바로 끝');
 });
+
+test('주가: 달 중간 출렁임, 억까·억빠는 실적과 무관하게 주가만, 시장보다 못하면 감점', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'TK' });
+  const c0 = s.cap; E.applyEffects(s, { capJump: -0.1 }); assert.ok(Math.abs(s.cap / c0 - 0.9) < 1e-9);
+  E.tick(s); assert.ok(s.cap > 0);
+  const t = E.newGame({ name: 'x', origin: 'hired', seed: 'REL' });
+  t.g.shareholder = 50; t.g.reputation = 50; t.g.board = 50;
+  t.cap = t.termStartCap * 1.2; t.mkt = { idx: 1, chg3: [] }; const flat = E.vote(t).yes;
+  t.mkt.idx = 1.3; const hot = E.vote(t).yes;
+  assert.ok(hot < flat - 3, '시장이 30% 오를 때 20%는 오히려 부진');
+  t.mkt.idx = 1; t.termPeak = t.cap * 1.4; assert.ok(E.vote(t).yes < flat, '고점 대비 하락은 감점');
+});

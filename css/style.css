@@ -380,3 +380,6 @@ table.ho td:first-child { color: var(--sub); }
 .tallybar .tb { height: 10px; border-radius: 999px; background: #fca5a5; overflow: hidden; margin: 6px 0 4px; position: relative; }
 .tallybar .tb i { display: block; height: 100%; background: var(--accent); }
 .tallybar .tb::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 2px; background: #111; }
+.price.tup { animation: tup .8s ease; } .price.tdn { animation: tdn .8s ease; }
+@keyframes tup { 0% { color: var(--up); } 100% { color: inherit; } }
+@keyframes tdn { 0% { color: var(--down); } 100% { color: inherit; } }

@@ -2,14 +2,14 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221v';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221v';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221v';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221w';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221w';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221w';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, RALLIES, MILESTONES, CONTESTS, CONTEST_FIGHT, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221v';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221v';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221v';
+import { CRASHES, RALLIES, MILESTONES, CONTESTS, CONTEST_FIGHT, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221w';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221w';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221w';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -244,7 +244,11 @@ function updateCap(s) {
   if (s.mkt?.prev) s.cap *= s.mkt.idx / s.mkt.prev;
   // 이유 없는 등락도 있다 (TEMP: 월 3.5%), 공격적일수록 크게 출렁인다
   s.cap = Math.max(0.3, s.cap + (target - s.cap) * 0.25 + s.cap * gauss(s) * 0.035 * (1 + 0.25 * (s.stance || 0)));
+  // 과열 후 조정: 석 달 새 25% 넘게 오르면 차익 실현 매물이 나올 수 있다 (TEMP)
+  const c3 = s.caps.length >= 3 ? s.cap / s.caps[s.caps.length - 3] - 1 : 0;
+  if (c3 > 0.25 && rand(s) < 0.35) { s.cap *= 1 - (0.06 + rand(s) * 0.08); s.pending.push({ type: 'flash', tone: 'bad', title: '차익 실현 매물', text: '단기간에 너무 올랐다는 경계감에 차익 실현 매물이 쏟아졌다.', deltas: [] }); }
   s.caps.push(s.cap); if (s.caps.length > 60) s.caps.shift();
+  s.termPeak = Math.max(s.termPeak || s.cap, s.cap);
   s.bestRank = Math.min(s.bestRank, rankOf(s));
 }
 
@@ -345,20 +349,23 @@ export function applyEffects(s, e = {}, from = null) {
   }
   if (e.issueEquity) { s.fin.otherAssets += R * e.issueEquity / 100; s.fin.equity += R * e.issueEquity / 100; }
   if (e.buyback) { const x = R * e.buyback / 100; s.fin.cash -= x; s.fin.equity -= x; }
-  if (e.share) s.share = clamp(s.share + e.share, 1, 60);
+  // 점유율이 높을수록 더 늘리기 어렵다 (선두 업체는 경쟁사가 집중 견제) — TEMP
+  if (e.share) s.share = clamp(s.share + (e.share > 0 ? e.share * clamp(1 - (s.share - 10) / 40, 0.3, 1) : e.share), 1, 60);
   if (e.margin) s.mods.push({ pp: e.margin.pp, until: s.month + e.margin.months });
   if (e.sentiment) { s.cap = Math.max(0.3, s.cap * (1 + e.sentiment / 100)); s.sentiment += e.sentiment * 0.3; }
   if (e.cycle) s.cycle -= s.amp * Math.abs(e.cycle);
   if (e.baseRate) s.baseRate += e.baseRate;
   for (const k of ['shareholder', 'board', 'morale', 'reputation']) {
     if (!e[k]) continue;
-    const v = k === 'morale' && e[k] < 0 && perk(s).moraleGuard ? e[k] * perk(s).moraleGuard : e[k];
+    let v = k === 'morale' && e[k] < 0 && perk(s).moraleGuard ? e[k] * perk(s).moraleGuard : e[k];
+    if (v > 0) v *= clamp((100 - s.g[k]) / 50, 0.15, 1); // 이미 높으면 더 올리기 어렵다 (TEMP)
     s.g[k] = clamp(s.g[k] + v, 0, 100);
   }
   if (e.risk) s.risk = clamp(s.risk + e.risk, 0, 100);
   // 숨은 법률 리스크: 꼼수·덮기·이해충돌이 쌓이면 수사로 이어질 수 있다 (TEMP)
   const lg = (e.risk > 0 ? e.risk * 0.5 : 0) + (e.inflate > 0 ? e.inflate * 12 : 0) + (e.legal || 0);
   if (lg) s.legal = clamp((s.legal || 0) + lg, 0, 100);
+  if (e.capJump) s.cap = Math.max(0.3, s.cap * (1 + e.capJump)); // 실적과 무관한 주가 급등락 (억까·억빠)
   if (e.repay) { const room = Math.max(0, s.fin.cash - assetsOf(s) * TEMP.minCashToAssets * 1.5); const x = Math.min(room, s.fin.borrowings, annualRevenue(s) * e.repay / 100); s.fin.cash -= x; s.fin.borrowings -= x; }
   if (e.seatF) flipSeats(s, 'F', e.seatF);
   if (e.seatH) flipSeats(s, 'H', e.seatH);
@@ -514,7 +521,9 @@ export function vote(s) {
   const rest = 100 - friendly - bigHolder;
   const absChg = s.cap / s.termStartCap - 1;
   const relChg = (s.cap / s.termStartCap) / ((s.mkt?.idx ?? 1) / (s.termStartIdx || 1)) - 1; // 시장 대비 성과
-  const priceChg = absChg * 0.65 + relChg * 0.35; // 주주는 절대 주가를 주로 보되, 시장보다 잘했는지도 본다
+  const drawdown = Math.max(0, (s.termPeak || s.cap) / s.cap - 1);                          // 임기 중 고점 대비 얼마나 빠졌나
+  // 주주는 절대 주가 + 시장보다 잘했는지 + '한때 더 좋았는데'라는 실망을 함께 본다 (TEMP)
+  const priceChg = absChg * 0.45 + relChg * 0.55 - Math.min(0.3, drawdown) * 0.35;
   // 주가가 핵심: 그대로면 아슬아슬, +20% 이상이면 무난, -20%면 어려움 (TEMP)
   // 연임을 거듭할수록 주주 눈높이가 올라간다: 3기 도전부터 매번 기준 상향 (TEMP)
   let rate = VOTE_BASE - Math.max(0, s.term - 1) * TERM_HARDER + clamp(priceChg, -0.5, 0.6) * 0.8 + (s.g.shareholder - 50) / 100 * 0.4 + (s.g.reputation - 50) / 100 * 0.15;
@@ -522,7 +531,7 @@ export function vote(s) {
   rate = clamp(rate, 0.05, 0.95);
   const yes = friendly + bigHolder * bigShare + rest * rate;
   const pass = yes > 50;
-  return { yes, pass, bigYes, priceChg, friendly, bigHolder, rate };
+  return { yes, pass, bigYes, priceChg, absChg, relChg, drawdown, friendly, bigHolder, rate };
 }
 export function resolveVote(s, result) {
   s.pending = s.pending.filter((p) => p.type !== 'vote');
@@ -530,7 +539,7 @@ export function resolveVote(s, result) {
     addLog(s, `연임 주총에서 찬성 ${result.yes.toFixed(1)}%로 연임안이 부결됐다.`, true);
     return endGame(s, 'voted');
   }
-  s.term++; s.termMonth = 0; s.termStartCap = s.cap; s.termStartIdx = s.mkt?.idx ?? 1;
+  s.term++; s.termMonth = 0; s.termStartCap = s.cap; s.termPeak = s.cap; s.termStartIdx = s.mkt?.idx ?? 1;
   addLog(s, `찬성 ${result.yes.toFixed(1)}%로 ${s.term}기 연임에 성공했다.`, true);
 }
 
@@ -821,7 +830,7 @@ export function replaceAdvisor(s, cand, mode) {
 // ---------- 대표이사 일정 (TEMP: 효과 크기·확률은 게임 설정값) ----------
 export const GAUGE_REVERT = +(globalThis.process?.env?.GREV ?? 0.03); // 게이지가 매달 50으로 돌아가는 속도 (TEMP)
 export const TERM_HARDER = 0.07;
-export const VOTE_BASE = +(globalThis.process?.env?.VBASE ?? 0.32); // 연임 주총: 주가가 그대로일 때 소액주주 찬성률 (TEMP)
+export const VOTE_BASE = +(globalThis.process?.env?.VBASE ?? 0.2); // 연임 주총: 주가가 그대로일 때 소액주주 찬성률 (TEMP)
 export const SLOTS = 2;
 export const SCHED_POWER = +(globalThis.process?.env?.SCHP ?? 0.3);
 export const SCHEDULE = [
@@ -974,6 +983,8 @@ export function stancePP(s) {
   return pp;
 }
 function stepStance(s) {
+  // 경쟁사 반격: 점유율은 시간이 지나면 조금씩 원래 자리로 돌아간다 (월 1.5%) — TEMP
+  if (s.startShare) s.share = clamp(s.share + (s.startShare - s.share) * 0.015, 1, 60);
   prof(s).stance += s.stance || 0; prof(s).months++;
   if (perk(s).growthDrag) s.share = clamp(s.share - perk(s).growthDrag, 1, 60); // 원칙파의 함정: 성장 기회를 놓친다
   const st = s.stance || 0;
@@ -1182,10 +1193,10 @@ export function policyEvent(s, id) {
 export function voteForecast(s) {
   const v = vote(s);
   const left = 36 - s.termMonth;
-  const sigma = 3 + Math.max(0, left) * 0.45;
+  const sigma = 4 + Math.max(0, left) * 0.7; // 주총이 멀수록 불확실
   const z = (v.yes - 50) / sigma;
   const p = 1 / (1 + Math.exp(-1.7 * z)); // 정규분포 근사
-  return { p: clamp(p, 0.01, 0.99), yes: v.yes, priceChg: v.priceChg, left, next: s.term + 1, harder: s.term >= 2, audit: !!(s.flags.lastOpinion && s.flags.lastOpinion !== '적정') };
+  return { p: clamp(p, 0.01, 0.99), yes: v.yes, priceChg: v.priceChg, relChg: v.relChg, drawdown: v.drawdown, left, next: s.term + 1, harder: s.term >= 2, audit: !!(s.flags.lastOpinion && s.flags.lastOpinion !== '적정') };
 }
 
 // ---------- 수시 뉴스 ----------
@@ -1484,4 +1495,16 @@ export function contestChoose(s, stage, idx) {
   else { c.stage = stage === 'notice' ? 'fight' : 'vote'; c.next = s.month + 2; }
   addLog(s, `[경영권 분쟁] ${text}`, true);
   return { text, deltas: diff(b, snap(s)), ended, next: s.contest ? s.contest.stage : null, tally: s.contest ? contestTally(s) : null };
+}
+
+// ---------- 달 중간 주가 출렁임 (화면에서 한 달에 몇 번 호출) ----------
+export function tick(s) {
+  const r = rand(s);
+  let jump = 0;
+  if (r < 0.03) jump = -(0.05 + rand(s) * 0.04);      // 가끔 하루 -5~-9%
+  else if (r < 0.06) jump = 0.05 + rand(s) * 0.04;    // 가끔 하루 +5~+9%
+  const move = gauss(s) * 0.012 + jump;
+  s.cap = Math.max(0.3, s.cap * (1 + move));
+  s.termPeak = Math.max(s.termPeak || s.cap, s.cap);
+  return move;
 }
