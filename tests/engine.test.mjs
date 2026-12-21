@@ -334,7 +334,7 @@ test('재무 위기가 이어지면 워크아웃(부도)으로 끝난다', () =>
 test('화면 코드에서 호출하는 함수가 모두 정의돼 있다', async () => {
   const { readFileSync } = await import('node:fs');
   const src = readFileSync(new URL('../js/ui.js', import.meta.url), 'utf8');
-  for (const fn of ['showFollowup', 'showContest', 'showHelp', 'showFlash', 'showPolicies', 'showLegal', 'showCrash', 'renderAgenda', 'quietLine', 'advance', 'planMonth', 'frame', 'refreshNext', 'showSchedule', 'showStance', 'econHTML']) assert.ok(src.includes(`function ${fn}(`), fn);
+  for (const fn of ['showChapter', 'showHearing', 'showFollowup', 'showContest', 'showHelp', 'showFlash', 'showPolicies', 'showLegal', 'showCrash', 'renderAgenda', 'quietLine', 'advance', 'planMonth', 'frame', 'refreshNext', 'showSchedule', 'showStance', 'econHTML']) assert.ok(src.includes(`function ${fn}(`), fn);
 });
 
 test('증시 급락은 1년에 한 번꼴로 오고, 실적과 상관없이 주가를 끌어내린다', () => {
@@ -418,7 +418,7 @@ test('산재 사망사고 같은 큰 악재는 곧바로 경찰 수사로, 해�
     const s = E.newGame({ name: 'x', origin: 'hired', seed: 'TR' + g });
     for (let m = 0; m < 24 && !found; m++) { E.stepMonth(s); if (s.pending.some((p) => p.title === '산업재해 사망사고')) found = s; s.pending = []; }
   }
-  assert.ok(found && found.case && ['police', 'hearing', 'warrant', 'trial', 'raid'].includes(found.case.stage));
+  assert.ok(found && found.case, '수사가 시작되거나 진행 중인 수사에 혐의가 더해져야 함');
   const s = E.newGame({ name: 'x', origin: 'hired', seed: 'REC' });
   s.legal = 50;
   assert.equal(E.policyRecommend(s).id, 'compliance');
@@ -483,3 +483,50 @@ test('주가: 달 중간 출렁임, 억까·억빠는 실적과 무관하게 주
   assert.ok(hot < flat - 3, '시장이 30% 오를 때 20%는 오히려 부진');
   t.mkt.idx = 1; t.termPeak = t.cap * 1.4; assert.ok(E.vote(t).yes < flat, '고점 대비 하락은 감점');
 });
+
+test('2단계: 마케팅과 R&D는 서로 다른 결과표, 나쁜 결과는 고유 대응을 고른다', async () => {
+  const { OUTCOMES } = await import('../data/outcomes.js');
+  assert.notDeepEqual(OUTCOMES.marketing.list.map((o) => o.text), OUTCOMES.rnd.list.map((o) => o.text));
+  const tiers = {};
+  for (let g = 0; g < 200; g++) {
+    const s = E.newGame({ name: 'x', origin: 'hired', seed: 'OC' + g });
+    const ev = E.policyEvent(s, 'marketing'); E.choose(s, ev, ev.choices[0]);
+    for (let m = 0; m < 7; m++) { E.stepMonth(s); for (const p of s.pending) if (p.tier) { tiers[p.tier] = (tiers[p.tier] || 0) + 1; if (p.respond) { const r = E.followupChoose(s, p, '0'); assert.ok(r.text); } } s.pending = []; }
+  }
+  assert.ok(Object.keys(tiers).length >= 4, JSON.stringify(tiers));
+});
+
+test('3단계: 내가 한 결재가 혐의가 되고, 청문회에서 증거가 센데 부인하면 위증 고발', () => {
+  const s = E.newGame({ name: 'x', origin: 'hired', seed: 'SIN' });
+  E.stepMonth(s); s.pending = [];
+  const ev = { id: 'C5', title: '대주주의 계열사 지원 요청', kind: 'politics', choices: [] };
+  E.choose(s, ev, { label: '몰아준다', effects: { risk: 20 }, result: '' });
+  s.case = { stage: 'hearing', heat: 60, own: true, next: 0 };
+  // attachCharge는 수사 시작 때 불린다 — 여기서는 혐의 문구를 직접 확인
+  s.case.charge = '업무상 배임'; s.case.evidence = 95;
+  let perj = false;
+  for (let i = 0; i < 30 && !perj; i++) { const t = JSON.parse(JSON.stringify(s)); t.rng = E.hashSeed('P' + i); for (let q = 0; q < 3; q++) { const r = E.hearingAnswer(t, q, 'deny'); if (r.end && /위증/.test(r.end)) perj = true; } }
+  assert.ok(perj, '증거가 센데 부인하면 위증 고발이 나와야 함');
+  const q = E.legalCard(s, 'hearing');
+  assert.ok(q.hearing.questions.length === 3 && q.charge.includes('업무상 배임'));
+  s.case.stage = 'raid'; assert.ok(E.scheduleOptions(s).find((o) => o.key === 'overseas').off === '출국금지 중');
+});
+
+test('4단계: 등장인물·회장 신임, 회장 신임이 바닥이면 해임 시도, 챕터와 퇴임 인터뷰', () => {
+  const s = E.newGame({ name: '백상우', origin: 'hired', seed: 'ST4' });
+  assert.ok(s.cast.chair && s.cast.rival && s.g.chair === 55);
+  const owner = E.newGame({ name: '백상우', origin: 'owner', seed: 'ST5' });
+  assert.equal(owner.cast.chair[0], '백', '오너의 회장은 아버지 — 같은 성');
+  s.g.chair = 5; E.stepMonth(s);
+  assert.equal(s.contest?.kind, 'chair');
+  const v1 = E.newGame({ name: 'x', origin: 'hired', seed: 'V1' }); v1.g.chair = 90; v1.g.board = 50;
+  const v2 = E.newGame({ name: 'x', origin: 'hired', seed: 'V1' }); v2.g.chair = 10; v2.g.board = 50;
+  assert.ok(E.vote(v1).yes > E.vote(v2).yes + 10, '회장 신임이 연임 표에 영향');
+  let ch = 0; const g = E.newGame({ name: 'x', origin: 'insider', seed: 'CH' });
+  for (let m = 0; m < 25; m++) { E.stepMonth(g); ch += g.pending.filter((p) => p.type === 'chapter').length; g.pending = []; }
+  assert.ok(ch >= 2);
+  g.ended = { how: 'retire' }; const I = E.epilogue(g);
+  assert.ok(I.qa.length === 3 && I.after);
+});
+
+test('조사 고르기', () => { assert.equal(E.josa('장기 투자', '이', '가'), '장기 투자가'); assert.equal(E.josa('타이밍', '이', '가'), '타이밍이'); });

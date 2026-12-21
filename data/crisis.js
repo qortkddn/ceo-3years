@@ -70,23 +70,23 @@ export const POLICIES = [
   { id: 'sell', icon: '🏷️', title: '비핵심 자산 매각', desc: '알짜가 아닌 사업과 부동산을 팝니다. 현금이 들어오는 대신 점유율이 조금 줄어듭니다.', big: true,
     effects: { cash: 3, share: -1, sentiment: 1 } },
   { id: 'newbiz', icon: '🚀', title: '신사업 투자', desc: '미래 먹거리에 크게 겁니다. 2년 뒤 성공하면 크게 오르고, 실패하면 손상차손이 납니다.', big: true,
-    effects: { asset: 3, cash: -3, sentiment: 4, later: [{ after: 24, chance: 0.5, text: '신사업이 궤도에 올랐다. 새 매출원이 생겼다.', fail: '신사업이 실패했다. 투자금 상당 부분을 손상 처리했다.', effects: { share: 3, margin: { pp: 1.0, months: 36 }, sentiment: 8 } }] } },
+    effects: { asset: 3, cash: -3, sentiment: 4 } },
   { id: 'mna', icon: '🤝', title: '경쟁사 인수 (M&A)', desc: '빚을 내 경쟁사를 삽니다. 점유율이 크게 늘지만, 실적이 안 나오면 영업권 손상 위험이 있습니다.', big: true, borrow: 5, sets: 'acquired',
-    effects: { asset: 5, cash: -5, share: 3.5, sentiment: 3, later: [{ after: 15, chance: 0.35, text: '인수한 회사가 부진하다. 영업권 손상을 반영했다.', effects: { cash: -1.2, sentiment: -5 } }] } },
+    effects: { asset: 5, cash: -5, share: 3.5, sentiment: 3 } },
   { id: 'launch', icon: '🎁', title: '신제품 출시', desc: '야심작을 시장에 내놓습니다. 몇 달 뒤 반응이 나옵니다. 성공하면 점유율과 주가가 오르고, 실패하면 재고와 개발비가 남습니다.',
-    effects: { cash: -0.6, sentiment: 2, later: [{ after: 4, chance: 0.55, text: '신제품이 히트했다. 매장마다 품절이다.', fail: '신제품 반응이 미지근하다. 재고가 쌓였다.', effects: { share: 1.8, sentiment: 5, reputation: 4 } }] } },
+    effects: { cash: -0.6, sentiment: 2 } },
   { id: 'marketing', icon: '📣', title: '공격적 마케팅', desc: '광고·판촉에 크게 씁니다. 6개월간 이익률이 깎이지만 점유율이 바로 오르고, 브랜드가 남으면 더 오릅니다.',
-    effects: { margin: { pp: -0.8, months: 6 }, share: 1.0, reputation: 3, later: [{ after: 6, chance: 0.6, text: '캠페인이 화제가 되며 브랜드 인지도가 올라갔다.', fail: '광고비만 쓰고 효과는 금방 사라졌다.', effects: { share: 0.8, reputation: 3 } }] } },
+    effects: { margin: { pp: -0.8, months: 6 }, share: 1.0, reputation: 3 } },
   { id: 'rnd', icon: '🔬', title: 'R&D 대폭 확대', desc: '1년간 이익률이 낮아지지만, 이후 점유율과 이익률이 좋아집니다.',
-    effects: { margin: { pp: -1.0, months: 12 }, morale: 6, later: [{ after: 12, text: '확대한 R&D가 신제품으로 이어졌다.', effects: { share: 2, margin: { pp: 0.8, months: 36 } } }] } },
+    effects: { margin: { pp: -1.0, months: 12 }, morale: 6 } },
   { id: 'restructure', icon: '🏭', title: '구조조정', desc: '인력과 사업을 줄여 비용을 낮춥니다. 당장은 퇴직금으로 현금이 나가지만, 이후 3년간 이익률이 올라 1년 안팎이면 회수합니다. 사기와 평판은 떨어집니다.', big: true,
-    effects: { cash: -1.0, margin: { pp: 1.2, months: 36 }, morale: -18, reputation: -8, sentiment: 4, later: [{ after: 12, text: '구조조정 1년, 줄어든 비용이 쌓여 퇴직금 지출을 거의 회수했다.', effects: { sentiment: 2 } }] } },
+    effects: { cash: -1.0, margin: { pp: 1.2, months: 36 }, morale: -18, reputation: -8, sentiment: 4 } },
   { id: 'payout', icon: '💰', title: '특별 주주환원', desc: '대규모 자사주 소각입니다. 주가와 주주 신뢰가 오르고 현금이 줄어듭니다.', big: true,
     effects: { buyback: 2, sentiment: 7, shareholder: 10 } },
   { id: 'equity', icon: '📈', title: '유상증자', desc: '새 주식을 발행해 자본을 늘립니다. 부채비율이 내려가지만 지분 희석으로 주가가 떨어집니다.', big: true,
     effects: { issueEquity: 4, sentiment: -8, shareholder: -6 } },
   { id: 'offshore', icon: '🌏', title: '해외 생산기지 이전', desc: '원가가 내려가지만 평판과 사기가 떨어집니다. 1년 뒤부터 효과가 납니다.',
-    effects: { cash: -0.8, reputation: -8, morale: -10, later: [{ after: 12, text: '해외 생산기지가 가동돼 원가가 내려갔다.', effects: { margin: { pp: 1.0, months: 48 } } }] } },
+    effects: { cash: -0.8, reputation: -8, morale: -10 } },
   { id: 'compliance', icon: '⚖️', title: '준법경영 강화', desc: '준법감시 조직과 외부 감시를 강화합니다. 비용이 들지만 숨은 법률·회계 리스크가 크게 줄어듭니다.',
     effects: { cash: -0.15, reputation: 5, risk: -30, legal: -40 } },
 ];
@@ -186,3 +186,38 @@ export const CONTEST_FIGHT = [
   { label: '의결권 위임장 대결에 돈을 쓴다', our: 5, effects: { cash: -0.08 }, result: '전문 대행사를 써서 소액주주 위임장을 모았다.' },
   { label: '여론전에 나선다', ourByRep: true, effects: { reputation: 2 }, result: '언론 인터뷰로 "회사를 지키겠다"는 메시지를 냈다.' },
 ];
+
+// ---------- 3단계: 혐의와 청문회 질의응답 ----------
+// 어떤 선택이 어떤 혐의가 되나 (사건 id 또는 선택지 문구로 판별)
+export const CHARGES = [
+  { test: (ev, c) => ev.id === 'C5' || ev.id === 'D3' || /몰아/.test(c.label), name: '업무상 배임', law: '형법 · 특정경제범죄법' },
+  { test: (ev, c) => (c.effects?.inflate || 0) > 0, name: '분식회계', law: '외부감사법 위반' },
+  { test: (ev, c) => ['E10', 'B11', 'I6'].includes(ev.id), name: '하도급 갑질', law: '공정거래법 위반' },
+  { test: (ev, c) => ev.id === 'I7' && /조용히/.test(c.label), name: '뇌물 공여 의혹', law: '형법' },
+  { test: (ev, c) => /덮|조용히 처리|정리하라고/.test(c.label), name: '증거인멸·은폐', law: '형법' },
+  { test: (ev, c) => ev.id === 'D4' && /따른다/.test(c.label), name: '대주주 지시에 따른 배임', law: '상법 · 형법' },
+];
+export const HEARING_Q = {
+  default: ['"회사 돈이 엉뚱한 곳으로 흘러갔다는 제보가 있습니다. 알고 계셨습니까?"', '"결재 서류에 대표님 서명이 있습니다. 직접 지시하셨죠?"', '"이번 일에 책임지실 생각이 있습니까?"'],
+  '업무상 배임': ['"대주주 계열사에 일감을 몰아준 것, 회사에 손해인 거 모르셨습니까?"', '"이사회 회의록에 대표님 발언이 그대로 남아 있습니다. 직접 지시하셨죠?"', '"소액주주들이 입은 손해는 어떻게 책임지실 겁니까?"'],
+  '분식회계': ['"매출을 부풀렸다는 내부 이메일이 공개됐습니다. 보고받으셨습니까?"', '"감사인에게 자료를 숨기라고 지시하셨습니까?"', '"투자자들을 속인 겁니다. 사과하실 생각 없습니까?"'],
+  '하도급 갑질': ['"협력업체 단가를 일방적으로 깎으셨죠?"', '"판촉비를 떠넘긴 증거가 공정위에 넘어갔습니다. 인정하십니까?"', '"협력업체 사장님들 앞에서 사과하실 수 있습니까?"'],
+  '중대재해처벌법 위반': ['"안전 예산을 줄이라고 지시하셨다는 증언이 있습니다."', '"사고 전 위험 보고를 받고도 묵살하셨습니까?"', '"유가족께 뭐라고 하시겠습니까?"'],
+  '개인정보보호법 위반': ['"보안 투자를 계속 미뤘다는 내부 문건이 있습니다."', '"유출 사실을 알고도 신고를 늦추셨습니까?"', '"피해 고객 보상은 어떻게 하실 겁니까?"'],
+};
+export const HEARING_A = [
+  { k: 'admit', label: '인정한다', hint: '혐의가 무거워지지만 평판은 지킵니다' },
+  { k: 'deny', label: '부인한다', hint: '증거가 있으면 위증 고발로 번질 수 있습니다' },
+  { k: 'dunno', label: '"기억나지 않습니다"', hint: '반복하면 동행명령·국정조사로 커집니다' },
+  { k: 'attack', label: '역공한다', hint: '통하면 여론이 뒤집히고, 아니면 역풍' },
+];
+// 회장(대주주)이 대표 해임을 시도 (영입·사원 출신, 회장 신임이 바닥일 때)
+CONTESTS.chair = {
+  title: '회장의 해임 시도', icon: '🏛️', their: 30,
+  notice: '회장이 이사회 소집을 요구했습니다. "대표를 교체하겠다"며 대주주 지분 30%를 앞세워 임시주총 표대결을 예고했습니다.',
+  open: [
+    { label: '회장을 찾아가 무릎을 꿇는다', end: 'deal', effects: { chair: 25, reputation: -6, shareholder: -3 }, result: '자존심을 접었다. 회장은 "이번만"이라며 물러섰다.' },
+    { label: '소액주주와 기관에 직접 호소한다', our: 8, effects: { shareholder: 4 }, result: '"대주주의 사유화를 막아 달라"는 호소가 기관들의 마음을 움직이기 시작했다.' },
+    { label: '회장의 부당 지시를 폭로한다', our: 5, their: -3, effects: { reputation: 4, legal: 4 }, result: '언론이 회장의 지시 내용을 보도했다. 판이 흔들렸다.' },
+  ],
+};

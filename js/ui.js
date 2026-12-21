@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221w';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221w';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221w';
+import * as E from './engine.js?v=20261221z';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221z';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221z';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -173,7 +173,7 @@ function dashHTML() {
   const chg = S.cap / S.termStartCap - 1;
   const m = E.margin(S), dr = E.debtRatio(S);
   const shareChg = S.lastShare != null ? S.share - S.lastShare : 0;
-  const mind = [['주주 신뢰', 'shareholder'], ['이사회', 'board'], ['직원 사기', 'morale'], ['평판', 'reputation']];
+  const mind = [['주주 신뢰', 'shareholder'], ['이사회', 'board'], ['직원 사기', 'morale'], ['평판', 'reputation'], [S.origin === 'owner' ? '아버지 신임' : '회장 신임', 'chair']].filter(([, k]) => S.g[k] != null);
   const running = !!clock.timer;
   return `
   <div class="topbar">
@@ -278,6 +278,7 @@ const HELP = [
   ['💳 돈과 신용등급', '현금이 모자라면 은행·회사채·CP로 빌립니다. 신용등급이 낮을수록 이자가 비싸집니다. 부채 과다, 이자도 못 버는 적자, 현금 고갈이 이어지면 재무 위기 단계가 쌓이고, 끝까지 가면 워크아웃(부도)입니다.'],
   ['🧾 회계와 감사', '회계 꼼수를 쓰면 당장 숫자는 좋아지지만, 숨은 회계 리스크가 쌓입니다. 12월 외부감사에서 걸리면 재무제표가 수정되고 감사의견이 나빠집니다.'],
   ['⏳ 후속 사건', '몇 달 뒤 결과가 나오는 결정이 많습니다. 결과가 나쁘거나 기대만큼 안 되면 대응을 고를 수 있습니다: 돈을 들여 수습, 공개 사과, 책임자 문책, 버티기, 또는 빠르게 정리하거나 한 번 더 밀어붙이기.'],
+  ['🏛️ 회장과 등장인물', '외부 영입·사원 출신은 대주주 회장의, 오너 일가는 아버지 회장의 신임이 중요합니다. 회장 신임은 연임 표에 직접 영향을 주고, 바닥이면 회장이 해임을 시도합니다. 라이벌 CEO, 경제지 기자, 노조위원장, 행동주의 펀드 대표도 판마다 이름을 갖고 등장합니다.'],
   ['🦈 경영권 분쟁', '주가가 싸 보이면 적대적 M&A가, 주주환원을 계속 안 하면 소액주주 연대가, 오너 일가라면 형제의 난이 올 수 있습니다. 공시 → 의결권 확보전 → 임시주총 표대결 순서로 진행되고, 50%를 넘기면 경영권을 지키며 평판이 오릅니다. 지면 해임됩니다.'],
   ['⚖️ 사법 리스크', '꼼수, 덮기, 이해충돌, 그리고 큰 사고(산재·해킹 등)는 경찰 수사, 국회 청문회, 구속영장 심사로 이어질 수 있습니다. 구속되면 \'수감된 CEO\' 엔딩입니다. 준법경영 강화로 리스크를 줄일 수 있습니다.'],
 ];
@@ -301,9 +302,9 @@ function showBriefing() {
 }
 function showFollowup(p) {
   const opts = E.followupOptions(S, p);
-  stage(`<div class="card agenda fade ${p.mode === 'fail' ? '' : 'flash bad'}"><div class="head"><div class="no">⏳ ${p.after ? `${p.after}개월 전 결정의 후속` : '후속 사건'}${p.from ? ` · ${esc(p.from)}` : ''}</div><h2>${p.mode === 'fail' ? '기대만큼 되지 않았습니다' : '후속 사건 발생'}</h2></div>
+  stage(`<div class="card agenda fade ${p.mode === 'fail' ? '' : 'flash bad'}"><div class="head"><div class="no">⏳ ${p.after ? `${p.after}개월 전 결정의 후속` : '후속 사건'}${p.from ? ` · ${esc(p.from)}` : ''}</div><h2>${p.tier ? `결과: ${esc(p.tier)}` : p.mode === 'fail' ? '기대만큼 되지 않았습니다' : '후속 사건 발생'}</h2></div>
     <p style="margin:0">${esc(p.text)}</p><p class="muted" style="margin:8px 0 0">어떻게 대응하시겠습니까?</p>
-    ${opts.map((o) => `<button class="opt" data-f="${o.k}"><b>${o.label}</b><span class="muted optsub">${esc(o.desc)}</span></button>`).join('')}<div id="res"></div></div>`);
+    ${opts.map((o) => `<button class="opt" data-f="${o.k}"><b>${esc(o.label)}</b>${o.desc ? `<span class="muted optsub">${esc(o.desc)}</span>` : ''}</button>`).join('')}<div id="res"></div></div>`);
   document.querySelectorAll('#stage [data-f]').forEach((b) => b.onclick = () => {
     document.querySelectorAll('#stage [data-f]').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
     b.classList.add('chosen');
@@ -330,6 +331,13 @@ function showContest(p) {
     document.getElementById('cont').onclick = () => (r.ended ? (save(), renderEnd()) : nextPending());
   });
 }
+function showChapter(p) {
+  const c = E.chapterCard(S, p), T = advisorType();
+  stage(`<div class="card agenda fade chapter"><div class="head"><div class="no">새 챕터</div><h2>${esc(c.title)}</h2></div>
+    <p style="margin:0">${esc(c.text)}</p><p class="muted" style="margin:10px 0 0">${esc(c.chair)}</p>
+    ${T ? adviceBox(E.suggestStance(S) > 0 ? '국면이 괜찮습니다. 올해는 공격적으로 가 보시죠.' : E.suggestStance(S) < 0 ? '바람이 차갑습니다. 올해는 내실을 다지시죠.' : '흐름을 지켜보며 균형 있게 가시죠.') : ''}${cont()}</div>`);
+  document.getElementById('cont').onclick = nextPending;
+}
 function showFlash(n) {
   const tag = { good: ['📈 호재', 'good'], bad: ['⚠️ 악재', 'bad'], legal: ['⚖️ 사법 리스크', 'legalf'], milestone: ['🏆 경영 성과', 'mile'] }[n.tone];
   feed(`[${tag[0].slice(3)}] ${n.title}`);
@@ -345,9 +353,11 @@ function showCrash(n) {
 }
 function showLegal(p) {
   const c = E.legalCard(S, p.stage);
-  stage(`<div class="card agenda fade legal"><div class="head"><div class="no">⚖️ 법률 리스크</div><h2>${esc(c.title)}</h2></div>
-    <blockquote><span class="who">${esc(c.who)}</span> "${esc(c.text)}"</blockquote>
-    ${c.scold ? `<div class="scold">의원: ${esc(c.scold)}</div>` : ''}
+  const head = `<div class="card agenda fade legal"><div class="head"><div class="no">⚖️ 법률 리스크</div><h2>${esc(c.title)}</h2></div>
+    ${c.charge ? `<div class="charge">${esc(c.charge)}</div>` : ''}
+    <blockquote><span class="who">${esc(c.who)}</span> "${esc(c.text)}"</blockquote>`;
+  if (c.hearing) return showHearing(c, head, 0);
+  stage(`${head}${c.scold ? `<div class="scold">의원: ${esc(c.scold)}</div>` : ''}
     ${c.choices.map((x, i) => `<button class="opt" data-l="${i}">${esc(x.label)}</button>`).join('')}<div id="res"></div></div>`);
   document.querySelectorAll('#stage [data-l]').forEach((b) => b.onclick = () => {
     document.querySelectorAll('#stage [data-l]').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
@@ -356,6 +366,27 @@ function showLegal(p) {
     refreshDash(); save(); feed(`[수사] ${c.title}`);
     document.getElementById('res').innerHTML = `<div class="result fade"><b>${esc(r.text)}</b>${deltasHTML(r.deltas)}${r.next && !r.ended ? `<p class="muted" style="margin:8px 0 0">⏳ 몇 달 뒤 다음 단계가 이어집니다.</p>` : ''}</div>${cont(r.ended ? '엔딩 보기' : '계속')}`;
     document.getElementById('cont').onclick = () => (r.ended ? (save(), renderEnd()) : nextPending());
+  });
+}
+// 청문회: 의원 질문 3개에 차례로 답한다
+function showHearing(c, head, qi, log = '') {
+  const Q = c.hearing, names = ['정무위원회 김 의원', '정무위원회 박 의원', '위원장'];
+  stage(`${head}${log}<div class="scold">${names[qi]}: ${esc(Q.questions[qi])}</div>
+    ${Q.answers.map((a) => `<button class="opt" data-h="${a.k}"><b>${a.label}</b><span class="muted optsub">${esc(a.hint)}</span></button>`).join('')}<div id="res"></div></div>`);
+  document.querySelectorAll('#stage [data-h]').forEach((b) => b.onclick = () => {
+    document.querySelectorAll('#stage [data-h]').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
+    b.classList.add('chosen');
+    const r = E.hearingAnswer(S, qi, b.dataset.h);
+    refreshDash(); save();
+    const line = `<div class="qa"><span class="muted">${names[qi]}</span> ${esc(Q.questions[qi])}<br><b>답변: ${esc(Q.answers.find((a) => a.k === b.dataset.h).label)}</b> — ${esc(r.text)}</div>`;
+    if (qi < 2) {
+      document.getElementById('res').innerHTML = `<div class="result fade"><b>${esc(r.text)}</b>${deltasHTML(r.deltas)}</div>${cont('다음 질문')}`;
+      document.getElementById('cont').onclick = () => showHearing(c, head, qi + 1, log + line);
+    } else {
+      feed(`[청문회] ${r.end}`);
+      document.getElementById('res').innerHTML = `<div class="result fade"><b>${esc(r.text)}</b><p style="margin:8px 0 0"><b>${esc(r.end)}</b></p>${deltasHTML(r.deltas)}</div>${cont()}`;
+      document.getElementById('cont').onclick = nextPending;
+    }
   });
 }
 function forecastHTML() {
@@ -543,7 +574,7 @@ function nextPending() {
   if (S.ended) { save(); return renderEnd(); }
   const p = S.pending.shift();
   if (!p) return resume();
-  ({ news: (n) => (n.crash ? showCrash(n) : (feed(n.text), nextPending())), legal: showLegal, flash: showFlash, followup: showFollowup, contest: showContest, agm: showAgm, ouster: showOuster, outcome: showOutcome, quarter: showQuarter, return: showReturn, yearEnd: showYearEnd, funding: showFunding, vote: showVote })[p.type](p);
+  ({ news: (n) => (n.crash ? showCrash(n) : (feed(n.text), nextPending())), legal: showLegal, flash: showFlash, chapter: showChapter, followup: showFollowup, contest: showContest, agm: showAgm, ouster: showOuster, outcome: showOutcome, quarter: showQuarter, return: showReturn, yearEnd: showYearEnd, funding: showFunding, vote: showVote })[p.type](p);
 }
 const cont = (label = '계속') => `<button class="btn" id="cont" style="margin-top:14px">${label}</button>`;
 const bindCont = (fn = nextPending) => { document.getElementById('cont').onclick = () => { refreshDash(); fn(); }; };
@@ -560,6 +591,7 @@ function showQuarter({ q, review }) {
     : sp > 3 ? ['기대치 상회', 'up', '시장이 무난하게 받아들입니다.'] : sp < -3 ? ['기대치 하회', 'down', '시장이 실망한 기색입니다.'] : ['기대치 부합', '', '예상한 만큼 나왔습니다.'];
   const dp = (q.priceAfter / q.priceBefore - 1) * 100;
   stage(`<div class="card agenda fade ${Math.abs(sp) >= 10 ? 'drama ' + big[1] : ''}"><div class="head"><div class="no">분기보고서 공시</div><h2>${q.year}년 ${q.quarter}분기 실적</h2></div>
+    <div class="paper">한빛경제 · ${S.year}.${String(S.mon).padStart(2, '0')} · 1면</div>
     <div class="headline ${big[1]}">${big[0]}</div>
     <div class="between" style="margin-top:10px"><span>영업이익</span><b>${money(q.op)}</b></div>
     ${q.oneOff < 0 ? `<div class="between"><span class="muted">일회성 비용 제외</span><span class="muted">${money(q.op - q.oneOff)} (일회성 ${E.fmt(-q.oneOff)})</span></div>` : ''}
@@ -600,7 +632,7 @@ function showOuster() {
   });
 }
 function showOutcome(p) {
-  stage(`<div class="card agenda fade ${p.fail ? 'shock' : ''}"><div class="head"><div class="no">${p.after}개월 전 결재의 결과</div><h2>${esc(p.from || '지난 결정')}</h2></div>
+  stage(`<div class="card agenda fade ${p.fail ? 'shock' : ''}"><div class="head"><div class="no">${p.after}개월 전 결재의 결과</div><h2>${esc(p.from || '지난 결정')}${p.tier ? ` · ${esc(p.tier)}` : ''}</h2></div>
     <p style="margin:0"><b>${esc(p.text)}</b></p>
     <div class="result">${deltasHTML(p.deltas)}</div>${cont()}</div>`);
   feed(p.text);
@@ -859,6 +891,8 @@ function renderEnd() {
     <div class="sw"><span class="up">강점 · ${esc(P.strength)}</span><span class="down">약점 · ${esc(P.weakness)}</span></div>
     ${Object.entries(P.axes).map(([k, v]) => `<div class="axis"><span>${k}</span><div class="ab"><i style="width:${v}%"></i></div><b class="num">${v}</b></div>`).join('')}
     <div class="facts">${P.facts.map(([k, v]) => `<div><span class="muted">${k}</span><b class="num">${v}</b></div>`).join('')}</div></div>`; })()}
+  ${(() => { const I = E.epilogue(S); return `<div class="card fade interview"><div class="label">퇴임 인터뷰 · 한빛경제 ${esc(I.reporter)} 기자</div>
+    ${I.qa.map(([q, a]) => `<p class="q">${esc(q)}</p><p class="a">${esc(a)}</p>`).join('')}<p class="after"><b>그 후</b> ${esc(I.after)}</p></div>`; })()}
   <div class="card fade story"><div class="label">CEO 일대기</div><div style="margin-top:8px">${e.story.map((t) => `<p>${esc(t)}</p>`).join('')}</div></div>
   <div class="card fade stats">
     <div class="stat"><div class="label">최고 순위</div><div class="v num">${e.bestRank >= RANK_LIMIT ? '순위권 밖' : e.bestRank + '위'}</div></div>

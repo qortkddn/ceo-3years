@@ -383,3 +383,10 @@ table.ho td:first-child { color: var(--sub); }
 .price.tup { animation: tup .8s ease; } .price.tdn { animation: tdn .8s ease; }
 @keyframes tup { 0% { color: var(--up); } 100% { color: inherit; } }
 @keyframes tdn { 0% { color: var(--down); } 100% { color: inherit; } }
+.charge { margin: 0 0 10px; padding: 9px 12px; border-radius: 10px; background: #1f2937; color: #fff; font-size: 13px; font-weight: 700; line-height: 1.5; word-break: keep-all; }
+.qa { margin: 8px 0; padding: 8px 10px; border-left: 3px solid #d1d5db; font-size: 13px; line-height: 1.5; word-break: keep-all; color: #374151; }
+.paper { font-family: 'Noto Serif KR', serif; font-size: 12px; font-weight: 700; color: #6b7280; letter-spacing: .06em; border-bottom: 2px solid #111827; padding-bottom: 4px; margin-bottom: 8px; }
+.chapter .head { background: linear-gradient(135deg, #eef2ff, #f5f3ff); }
+.interview .q { margin: 12px 0 2px; font-weight: 800; font-size: 14px; }
+.interview .a { margin: 0; font-size: 15px; line-height: 1.6; word-break: keep-all; color: #374151; }
+.interview .after { margin: 14px 0 0; padding-top: 10px; border-top: 1px dashed var(--line, #e5e7eb); font-size: 14px; line-height: 1.6; word-break: keep-all; }
