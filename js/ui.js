@@ -1,8 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-import * as E from './engine.js?v=20261221w';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221w';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221w';
+import * as E from './engine.js?v=20261221x';
+import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221x';
+import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221x';
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
@@ -301,9 +301,9 @@ function showBriefing() {
 }
 function showFollowup(p) {
   const opts = E.followupOptions(S, p);
-  stage(`<div class="card agenda fade ${p.mode === 'fail' ? '' : 'flash bad'}"><div class="head"><div class="no">⏳ ${p.after ? `${p.after}개월 전 결정의 후속` : '후속 사건'}${p.from ? ` · ${esc(p.from)}` : ''}</div><h2>${p.mode === 'fail' ? '기대만큼 되지 않았습니다' : '후속 사건 발생'}</h2></div>
+  stage(`<div class="card agenda fade ${p.mode === 'fail' ? '' : 'flash bad'}"><div class="head"><div class="no">⏳ ${p.after ? `${p.after}개월 전 결정의 후속` : '후속 사건'}${p.from ? ` · ${esc(p.from)}` : ''}</div><h2>${p.tier ? `결과: ${esc(p.tier)}` : p.mode === 'fail' ? '기대만큼 되지 않았습니다' : '후속 사건 발생'}</h2></div>
     <p style="margin:0">${esc(p.text)}</p><p class="muted" style="margin:8px 0 0">어떻게 대응하시겠습니까?</p>
-    ${opts.map((o) => `<button class="opt" data-f="${o.k}"><b>${o.label}</b><span class="muted optsub">${esc(o.desc)}</span></button>`).join('')}<div id="res"></div></div>`);
+    ${opts.map((o) => `<button class="opt" data-f="${o.k}"><b>${esc(o.label)}</b>${o.desc ? `<span class="muted optsub">${esc(o.desc)}</span>` : ''}</button>`).join('')}<div id="res"></div></div>`);
   document.querySelectorAll('#stage [data-f]').forEach((b) => b.onclick = () => {
     document.querySelectorAll('#stage [data-f]').forEach((x) => { x.disabled = true; if (x !== b) x.style.opacity = .4; });
     b.classList.add('chosen');
@@ -600,7 +600,7 @@ function showOuster() {
   });
 }
 function showOutcome(p) {
-  stage(`<div class="card agenda fade ${p.fail ? 'shock' : ''}"><div class="head"><div class="no">${p.after}개월 전 결재의 결과</div><h2>${esc(p.from || '지난 결정')}</h2></div>
+  stage(`<div class="card agenda fade ${p.fail ? 'shock' : ''}"><div class="head"><div class="no">${p.after}개월 전 결재의 결과</div><h2>${esc(p.from || '지난 결정')}${p.tier ? ` · ${esc(p.tier)}` : ''}</h2></div>
     <p style="margin:0"><b>${esc(p.text)}</b></p>
     <div class="result">${deltasHTML(p.deltas)}</div>${cont()}</div>`);
   feed(p.text);

@@ -47,7 +47,7 @@ function play(seed, origin, industry, policy) {
       if (p.type === 'return') E.shareholderReturn(s, smart ? E.routinePick(s, 'return') : ['div', 'divUp', 'buyback', 'none'][Math.floor(E.rand(s) * 4)]);
       if (p.type === 'yearEnd' && p.restated) restate++;
       if (p.type === 'flash') {}
-      if (p.type === 'followup') E.followupChoose(s, p, smart ? (p.mode === 'fail' ? 'cut' : 'fix') : E.followupOptions(s, p)[Math.floor(E.rand(s) * E.followupOptions(s, p).length)].k);
+      if (p.type === 'followup') E.followupChoose(s, p, smart ? (p.respond ? '0' : p.mode === 'fail' ? 'cut' : 'fix') : E.followupOptions(s, p)[Math.floor(E.rand(s) * E.followupOptions(s, p).length)].k);
       if (p.type === 'contest') E.contestChoose(s, p.stage, smart ? 0 : Math.floor(E.rand(s) * E.contestCard(s, p.stage).choices.length));
       if (p.type === 'legal') { const r = E.legalChoose(s, p.stage, smart ? ({ allegation: 0, raid: 0, hearing: 0, warrant: 1 }[p.stage] ?? 0) : Math.floor(E.rand(s) * (E.legalCard(s, p.stage).choices.length))); }
       if (p.type === 'ouster') { const v = E.ousterVote(s); if (v.pass) E.endGame(s, 'fired'); }

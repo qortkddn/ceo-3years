@@ -483,3 +483,15 @@ test('주가: 달 중간 출렁임, 억까·억빠는 실적과 무관하게 주
   assert.ok(hot < flat - 3, '시장이 30% 오를 때 20%는 오히려 부진');
   t.mkt.idx = 1; t.termPeak = t.cap * 1.4; assert.ok(E.vote(t).yes < flat, '고점 대비 하락은 감점');
 });
+
+test('2단계: 마케팅과 R&D는 서로 다른 결과표, 나쁜 결과는 고유 대응을 고른다', async () => {
+  const { OUTCOMES } = await import('../data/outcomes.js');
+  assert.notDeepEqual(OUTCOMES.marketing.list.map((o) => o.text), OUTCOMES.rnd.list.map((o) => o.text));
+  const tiers = {};
+  for (let g = 0; g < 200; g++) {
+    const s = E.newGame({ name: 'x', origin: 'hired', seed: 'OC' + g });
+    const ev = E.policyEvent(s, 'marketing'); E.choose(s, ev, ev.choices[0]);
+    for (let m = 0; m < 7; m++) { E.stepMonth(s); for (const p of s.pending) if (p.tier) { tiers[p.tier] = (tiers[p.tier] || 0) + 1; if (p.respond) { const r = E.followupChoose(s, p, '0'); assert.ok(r.text); } } s.pending = []; }
+  }
+  assert.ok(Object.keys(tiers).length >= 4, JSON.stringify(tiers));
+});

@@ -2,14 +2,15 @@
 // 단위: 금액은 조원
 import {
   RIVALS, INDUSTRIES, VALUATION, BASE_RATE, RATINGS, TAX_RATE, TEMP, ORIGINS, START_CAP, RANK_LIMIT,
-  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221w';
-import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221w';
-import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221w';
+  MACRO, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221x';
+import { EVENTS as EV1, SHOCKS as SH1 } from '../data/events.js?v=20261221x';
+import { EVENTS2, SHOCKS2 } from '../data/events2.js?v=20261221x';
 const EVENTS = [...EV1, ...EVENTS2];
 const SHOCKS = [...SH1, ...SHOCKS2];
-import { CRASHES, RALLIES, MILESTONES, CONTESTS, CONTEST_FIGHT, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221w';
-export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221w';
-import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221w';
+import { CRASHES, RALLIES, MILESTONES, CONTESTS, CONTEST_FIGHT, LEGAL, POLICIES, POLICY_PER_YEAR, FLASH, FLASH_CHANCE } from '../data/crisis.js?v=20261221x';
+export { POLICY_PER_YEAR } from '../data/crisis.js?v=20261221x';
+import { OUTCOMES, OUTCOME_AFTER } from '../data/outcomes.js?v=20261221x';
+import { ADVISOR_TYPES, SURNAMES, GIVEN, ROUTINE_PICKS } from '../data/advisors.js?v=20261221x';
 
 // ---------- 난수 (시드 고정) ----------
 export function hashSeed(str) {
@@ -192,6 +193,7 @@ export function stepMonth(s) {
   s.later = s.later.filter((x) => x.at > s.month);
   for (const d of due) {
     const ok = d.chance == null || rand(s) < d.chance;
+    if (d.outcome) { resolveOutcome(s, d); continue; }
     if (ok && effectScore(d.effects) < -0.6) { s.pending.push({ type: 'followup', mode: 'bad', from: d.from, after: d.after, text: d.text, effects: d.effects }); addLog(s, d.text, true); }
     else if (ok) { const b = snap(s); applyEffects(s, d.effects); s.pending.push({ type: 'outcome', from: d.from, after: d.after, text: d.text, deltas: diff(b, snap(s)) }); addLog(s, d.text, true); }
     else if (d.fail) { s.pending.push({ type: 'followup', mode: 'fail', from: d.from, after: d.after, text: d.fail, effects: d.effects }); addLog(s, d.fail); }
@@ -1180,7 +1182,8 @@ export function policyOptions(s) {
 }
 export function policyEvent(s, id) {
   const p = POLICIES.find((x) => x.id === id);
-  const effects = p.id === 'repay' ? { repay: 4, shareholder: 2, sentiment: 1 } : p.effects;
+  let effects = p.id === 'repay' ? { repay: 4, shareholder: 2, sentiment: 1 } : p.effects;
+  if (OUTCOMES[p.id]) effects = { ...effects, later: [{ after: OUTCOME_AFTER[p.id], outcome: p.id, from: p.title }] };
   return { id: 'P-' + id, kind: 'policy', title: p.title, who: '대표이사', text: p.desc,
     choices: [
       { label: '시행한다', policy: id, board: p.big, borrow: p.borrow, sets: p.sets, effects, result: `${p.title}을(를) 시행했다.` },
@@ -1398,6 +1401,7 @@ function scaleBad(e, f) {
   return o;
 }
 export function followupOptions(s, p) {
+  if (p.respond) return p.respond.map((r, i) => ({ k: String(i), label: r.label, desc: r.gamble ? '결과는 해 봐야 압니다' : r.scale != null && r.scale < 1 ? `피해를 ${Math.round((1 - r.scale) * 100)}% 줄입니다` : r.scale === 1 ? '피해를 그대로 받습니다' : '' }));
   if (p.mode === 'fail') return [
     { k: 'cut', label: '빠르게 정리한다', desc: '손실을 털고 다음으로 넘어갑니다. 시장은 결단을 좋게 봅니다.' },
     { k: 'retry', label: '한 번 더 밀어붙인다', desc: '추가로 돈을 넣어 다시 도전합니다. 성공하면 원래 기대한 효과의 일부를 얻습니다.' },
@@ -1413,6 +1417,16 @@ export function followupOptions(s, p) {
 export function followupChoose(s, p, k) {
   const b = snap(s);
   let text = '';
+  if (p.respond) {
+    const r = p.respond[+k];
+    applyEffects(s, r.effects || {});
+    applyEffects(s, scaleBad(p.effects, r.scale ?? 1));
+    if (r.extra) applyEffects(s, r.extra);
+    text = r.result;
+    if (r.gamble) { const win = rand(s) < r.gamble.p; if (win) applyEffects(s, r.gamble.win); text = win ? r.gamble.winText : r.gamble.loseText; }
+    addLog(s, `[후속 대응] ${text}`);
+    return { text, deltas: diff(b, snap(s)) };
+  }
   if (p.mode === 'fail') {
     if (k === 'cut') { applyEffects(s, { cash: -0.15, sentiment: 1.5 }); text = '미련 없이 정리했다. 시장은 빠른 결단을 반겼다.'; }
     if (k === 'retry') {
@@ -1507,4 +1521,17 @@ export function tick(s) {
   s.cap = Math.max(0.3, s.cap * (1 + move));
   s.termPeak = Math.max(s.termPeak || s.cap, s.cap);
   return move;
+}
+
+// ---------- 활동별 후속 결과 (2단계) ----------
+function resolveOutcome(s, d) {
+  const O = OUTCOMES[d.outcome]; if (!O) return;
+  const lean = { marketing: (s.g.reputation - 50) / 100, rnd: (s.g.morale - 50) / 100, launch: envScore(s) * 0.4, newbiz: envScore(s) * 0.5,
+    mna: (s.g.morale - 50) / 100, restructure: (s.g.morale - 50) / 120, offshore: 0 }[d.outcome] || 0; // 상황이 좋으면 좋은 결과가 나올 확률↑
+  const ws = O.list.map((o) => Math.max(0.02, o.w * (o.good ? 1 + lean : 1 - lean)));
+  let r = rand(s) * ws.reduce((a, b) => a + b, 0), pick = O.list[0];
+  for (let i = 0; i < ws.length; i++) { r -= ws[i]; if (r <= 0) { pick = O.list[i]; break; } }
+  addLog(s, `[${O.from} · ${pick.tier}] ${pick.text}`, true);
+  if (pick.good) { const b = snap(s); applyEffects(s, pick.effects); s.pending.push({ type: 'outcome', from: O.from, after: d.after, tier: pick.tier, text: pick.text, deltas: diff(b, snap(s)) }); }
+  else s.pending.push({ type: 'followup', mode: 'custom', tier: pick.tier, from: O.from, after: d.after, text: pick.text, effects: pick.effects, respond: pick.respond });
 }
