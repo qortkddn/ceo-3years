@@ -1,14 +1,8 @@
 // 화면 — 엔진(engine.js)의 상태를 그리고, 버튼을 엔진 함수에 연결한다
 // 시간은 저절로 흐르고(1배속·2배속), 결재 카드가 뜨면 멈춘다
-<<<<<<< Updated upstream
 import * as E from './engine.js?v=20261221t';
 import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221t';
 import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221t';
-=======
-import * as E from './engine.js?v=20261221t';
-import { ORIGINS, RATINGS, QUARTILES, INDUSTRIES, RANK_LIMIT, STANCES, STANCE_COOLDOWN } from '../data/market.js?v=20261221t';
-import { ADVISOR_TYPES } from '../data/advisors.js?v=20261221t';
->>>>>>> Stashed changes
 
 const ICON = { owner: '🏛️', hired: '🧭', insider: '🌱' };
 const IND_ICON = { semi: '💾', auto: '🚗', retail: '🛒', it: '💻', consumer: '🧴' };
